@@ -1,14 +1,15 @@
 # GOPNIK web port — development guide for Codex
 
-This is a from-scratch web reimplementation of `GOPNIK.EXE`, an 88,656-byte
-MS-DOS executable from 2003 — a Russian street-life text-RPG by V.P.U.
-**No emulator** is involved; the goal is a faithful 1:1 reverse-
-engineered port in HTML/Canvas/JS that runs in any modern browser and
-behaves like the original on a 2003 PC.
+This is a browser reconstruction of `GOPNIK.EXE`, an 88,656-byte
+MS-DOS executable from 2003 — a Russian street-life text-RPG by V.P.
+It runs directly in HTML/Canvas/JS without an emulator. Recovered text,
+presentation, and mechanics are combined with reconstructed details and
+selected balance changes; see README.md and notes/findings.md for the
+distinction between original evidence and current behavior.
 
-Status: walking skeleton + Phase 1 RE complete (state flow + REPL +
-title art + persistence). See `notes/SESSION_LOG.md` for the per-session
-diary.
+Status: playable district progression, combat, locations, equipment,
+title-screen resume, and save transfer; reverse engineering is ongoing.
+See `notes/SESSION_LOG.md` for the per-session diary.
 
 ---
 
@@ -23,13 +24,13 @@ gopnik/
 │   ├── main.js             boot + state-machine dispatch
 │   ├── render.js           80×25 text-mode renderer onto <canvas>
 │   ├── input.js            keyboard + touchpad input queue (INT 16h-style)
-│   ├── rng.js              Borland C++ 3.1 LCG rand() reproduction
+│   ├── rng.js              reference Borland-style RNG (not used by gameplay)
 │   ├── font_cp866.js       AUTO-GEN CP866 8x16 VGA font (base64 + char map)
 │   └── states/
-│       ├── title.js        Cyrillic ГОПНИК logo + rotating arrow
-│       ├── intro.js        3-page narrative + Dean dialog + rules
-│       ├── difficulty.js   5-option (0-4) menu
-│       ├── play.js         main REPL — 20 commands, localStorage save
+│       ├── title.js        Cyrillic ГОПНИК logo + continue/new-game prompt
+│       ├── intro.js        four narrative, Dean-dialog, and rules pages
+│       ├── difficulty.js   class selection (0–3), bonus help (4), name entry
+│       ├── play.js         command REPL, encounters, localStorage save
 │       └── menu.js         help/menu placeholder
 ├── assets/
 │   ├── screens_raw.json    1,930 CP866-decoded screen fragments
@@ -73,7 +74,10 @@ Or via Codex Preview:
 mcp__Claude_Preview__preview_start name=gopnik
 ```
 
-The page boots → title → intro (3 pages) → difficulty → play REPL.
+New games follow boot → title → intro → class selection and name → play REPL.
+The class/name state is called `difficulty` in the code; it is not a
+difficulty selector. With an existing save, Enter at the title resumes play;
+N starts a new game.
 
 ---
 
@@ -179,18 +183,29 @@ location.href = location.pathname + '?bust=' + Date.now();
 
 ### State machine (`src/main.js`)
 
-```
-boot ──(auto, 110 ticks)──> title ──(any key)──> intro
-                                                   │
-                                          (3 pages, Enter)
-                                                   │
-                                                   ▼
-                                              difficulty ──(Enter)──> play
-                                                   ▲                   │
-                                                   └───(Esc)───────────┘
-```
+| Action | Route |
+|---|---|
+| Initial load | `boot` → `title` |
+| New game from title | `intro` → `difficulty` (class and name) → `play` |
+| Continue saved game from title (Enter) | `play` directly |
+| Exit gameplay (`e`/`exit`, or Esc at the command prompt) | `title` |
+
+With a resumable save, N at the title selects the new-game route.
+Esc inside a gameplay sub-menu returns to the command prompt first.
 
 Each state is `{ enter?, leave?, update(inputQ) -> nextStateName|null, draw(buf) }`.
+
+### Randomness (`src/rng.js` and `src/states/play.js`)
+
+`Rand` is a reference Borland-style generator. `src/main.js` creates an
+instance and exposes it through `window.__gopnik.rng`, but gameplay's
+`roll(n)` calls `Math.random()` instead. Do not infer deterministic replay
+from the presence of the reference implementation.
+
+Reproducible replay would need a controlled generator and recorded RNG
+state. Equivalence with DOS would additionally require matching call order,
+range mapping, and game rules. Current JSON saves do not record RNG state;
+changing the generator alone would not make the port behaviorally identical.
 
 ### Input layer (`src/input.js`)
 
@@ -200,8 +215,9 @@ serves both single-key navigation and typed text.
 
 ### Persistence (`src/states/play.js`)
 
-`STATE` is loaded from `localStorage["gopnik.state.v1"]` at module init
-and re-persisted on every mutating command + on Esc / exit.
+`STATE` is loaded from `localStorage["gopnik.state.v3"]` at module init
+(with v2/v1 migration) and re-persisted on commands and Esc / exit.
+The title's continue route resumes this state rather than creating a new game.
 
 **Save format decision (settled):** the port does **not** reverse or
 reproduce the original binary `.sav` format. The port's STATE has
@@ -222,13 +238,17 @@ reversal idea is **dropped** — do not pursue it.
 - **Segments**: 4 code (0x0EE5, 0x0EED, 0x0F16, 0x0F78) + 1 DGROUP (0x10AE).
 - **Renderer**: Borland `conio.h` (`cputs`, `textcolor`, `gotoxy`). Single
   INT 10h is a thin BIOS wrapper. No direct B800h immediates.
-- **RNG**: Borland `rand()` LCG, `seed = seed * 0x015A4E35 + 1`,
-  output = `(seed >> 16) & 0x7FFF`. Implemented in `src/rng.js`.
+- **Reference RNG**: `src/rng.js` implements a Borland-style `rand()` LCG,
+  `seed = seed * 0x015A4E35 + 1`, output = `(seed >> 16) & 0x7FFF`.
+  This is separate from active gameplay, which uses `Math.random()`.
 - **Save files**: `places.sav` + `save_r0.sav`..`save_r9.sav` slots, written via
   `INT 21h` AH=3C/3F/40/42/3E. Format intentionally **not** reversed — the port
   uses localStorage + JSON export/import instead (see Persistence above).
 
-### 20 commands (verbatim from EXE @ 0xBFDF)
+### Core commands and port additions
+
+The table combines recovered commands (EXE @ 0xBFDF) with browser save
+commands. The current complete command list is `HELP` in `src/states/play.js`.
 
 | Cmd | What it does |
 |---|---|
@@ -259,12 +279,13 @@ reversal idea is **dropped** — do not pursue it.
 
 Game ends when you take down the dean (Ректор) or get beaten enough.
 
-### Stat formulas (recovered from EXE @ 0x735A)
+### Stat formulas and port tuning
 
-```
-Точность = (20 + Ловкость × 5) % 7      // accuracy (hit %)
-Броня    = уменьшает урон врага         // armor reduces dmg
-```
+The recovered accuracy formula is `min(90, 20 + dex × 5)`; the old `% 7`
+reading was a string-extraction error (see `notes/findings.md`, "Combat &
+stat model"). Current gameplay deliberately uses `min(90, 45 + dex × 5)`.
+Enemy HP and armor were also retuned after recovery. An EXE offset in a
+comment identifies source evidence, not necessarily unchanged behavior.
 
 ---
 
@@ -370,9 +391,10 @@ for string content instead.
 2. Read `notes/findings.md` for the RE knowledge dump.
 3. Pick a chunk from the "What's next" list at the top of SESSION_LOG.
    Reasonable next chunks:
-   - Build richer per-location encounters from the catalogued
+   - Expand existing per-location encounters from the catalogued
      fragments in `assets/screens_raw.json`.
-   - Add a proper back-and-forth fight loop with enemy stats.
+   - Compare implemented combat details with the binary and document
+     recovered values separately from deliberate balance changes.
 
    ⚠️ **Not** a chunk: reversing the original `.sav` format. That idea
    is dropped — saves use localStorage + JSON export/import

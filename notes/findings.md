@@ -1,6 +1,8 @@
 # GOPNIK.EXE — RE findings
 
-Updated through Phase 1 (initial state-machine mapping).
+Working notes from string extraction, disassembly, decompilation, and later
+corrections. Recovered behavior and current port choices are distinguished
+below; session-labelled entries also record earlier implementation stages.
 
 ## Binary identification
 
@@ -10,6 +12,24 @@ Updated through Phase 1 (initial state-machine mapping).
 - **Entry**: CS:IP = 0:0xAB59, file offset 0xC429 = 50217.
 - **Relocations**: 1,580.
 - **Memory request**: min 19 KB, max 657 KB heap.
+
+### Author credit and title-string boundaries
+
+The original credit is **V.P.**, and the displayed version is **1.02**.
+The earlier `V.P.U.` and `1.025` readings crossed length-prefixed string
+boundaries in `GOPNIK.EXE`:
+
+| File offset | Evidence |
+|---|---|
+| `0x1AD0` | Length byte `0x3D` = 61. The following 61-byte string ends with `Версия 1.02` at `0x1B0D`. |
+| `0x1B0E` | Byte `0x35` = 53 is the length of the following keypress prompt. Its printable form, `5`, is not part of the version. |
+| `0x1B44` | Length byte `0x4D` = 77. The string at `0x1B45`–`0x1B91` ends with `^2by V.P.`. |
+| `0x1B92` | Bytes `55 89 E5 31 C0 ...` start x86 instructions (`push bp; mov bp, sp; xor ax, ax; ...`). The printable `U` (`0x55`) is outside the credit string. |
+
+These boundaries establish the credit without expanding the author's initials
+into a name. The binary and raw extraction dumps remain unchanged; their
+scanner output can include adjacent length or code bytes. Displayed text and
+the corrected transcriptions here use the string boundaries.
 
 ## Codepage & language
 
@@ -24,7 +44,7 @@ The game is a **text-command-driven RPG**: the player types commands at a prompt
 
 *(You arrived at Yeltsovka. Cries of beaten people from everywhere. Time to take revenge on the dean. Prove your toughness by taking down the area's main thug.)*
 
-Stats and formulas — see the fully recovered model below.
+Stats and formulas — see the recovered model and port reconciliation below.
 
 ## Commands & locations (fragment @ 0xBFDF)
 
@@ -96,6 +116,23 @@ The user `main()` is at image 0x6A0D (file 0x82DD). Its 484-byte body and call g
 | INT 33h | 0 | No mouse |
 
 The single INT 10h is the generic BIOS wrapper — callers set AX before `call` to it. Used for `gotoxy`, `clrscr`, video mode set (probably one-time at startup), etc. — all part of Borland `conio`.
+
+### Reference RNG and active gameplay
+
+`src/rng.js` contains a reference Borland-style generator:
+`seed = seed * 0x015A4E35 + 1`, with output `(seed >> 16) & 0x7FFF` and
+`range(n)` implemented as output modulo `n`. `src/main.js` instantiates it and
+exposes it as `window.__gopnik.rng`.
+
+Current gameplay does not consume that instance: `roll(n)` in
+`src/states/play.js` uses `(Math.random() * n) | 0`. Therefore the reference
+implementation's presence does not establish matching random sequences or
+deterministic replay. JSON saves currently contain game state, not RNG state.
+
+A reproducible replay would need a controlled generator and recorded RNG
+state. Matching a DOS run would also require the same call order, range
+mapping, and game rules. Switching generators alone would not resolve the
+deliberate balance changes or other reconstructed behavior documented below.
 
 ## Color escape encoding
 
@@ -216,9 +253,11 @@ Stat points distributed = `sum(weights) + район×2`. Enemy armor byte `0x39
 
 ### Port reconciliation (`src/states/play.js`)
 
-Already faithful: `calcMaxHp` (= `vitality×5+10+str`), `rollDmg` (`[str/2..str]`),
-the `dex×5+20` accuracy, and the double-hit threshold (now `dex>14`, matching the
-flurry's first extra swing).
+The initial Session 26 reconciliation recorded `calcMaxHp`
+(= `vitality×5+10+str`), `rollDmg` (`[str/2..str]`), `dex×5+20` accuracy,
+and the first extra-swing threshold (`dex>14`) as matching the recovered model.
+The accuracy, enemy HP/armor, and resulting flurry threshold were subsequently
+retuned; the "Balance tuning" entry below describes the current differences.
 
 **Fixed Session 26 (character model):**
 - Class **stat presets** + class-derived starting HP (was: all classes identical
@@ -226,7 +265,7 @@ flurry's first extra swing).
 - Accuracy clamp `95 → 90` (the `0x5a` cap); flurry derived from the uncapped
   value via `canFlurry()` so the cap change doesn't disable it.
 
-**Fixed Session 26 (combat model — the formerly-deferred trio, now faithful):**
+**Session 26 combat recovery, before the balance tuning below:**
 - **Crit = `luck×3`%** adding +max-damage and a fracture message (was: fixed 10% ×2).
   Both player and enemy. Makes Удача matter in a fight.
 - **Full flurry loop**: each turn swings while `acc > 0`, accuracy `−18`/swing
@@ -281,7 +320,7 @@ is the strings each function prints. Sorted by size:
 | `FUN_1000_1348` | 0x1348 | **Enemy inspect** (`sv` — приглядеться к мудаку) | "Это # уровня Сл:# Лв:# Жв:# Уд:# Урон #-# Сломана челюсть / Сломана нога" |
 | `FUN_1000_29c4` | 0x29c4 | **Drink handler** (`h` / `mh` — пиво) | "Ты не можешь пить пиво из-за сломаной челюсти", "Пиво прибавляет #з … #л. пива" |
 | `FUN_1000_7538` | 0x7538 | **Рушель Блаво** paid-save encounter | "Ты встретил великого мага и экстрасенса - Рушеля", "За # рублей … сохранение прямо здесь", "save_r0.sav places.sav Сохранено!" |
-| `FUN_1000_0aec` | 0x0aec | **"ТЫ СУПЕР ГОПНИК" victory / credits screen** | "ТЫ СУПЕР ГОП…", "by V.P.U" |
+| `FUN_1000_0aec` | 0x0aec | **"ТЫ СУПЕР ГОПНИК" victory / credits screen** | "ТЫ СУПЕР ГОП…", "by V.P." |
 | `FUN_1000_02c2` | 0x02c2 | **Title screen draw** | "Нажми какую-нибудь кнопку", "2003 year, June, Sept" |
 | `FUN_1000_11c2` | 0x11c2 | small art/screen helper (draws a colour row; writes `[0x3958]`) | — |
 | `FUN_1000_0acc` | 0x0acc | tiny helper (15 bytes) | — |
@@ -370,32 +409,36 @@ Fragment @ 0x18D0 (713 bytes) — 8 rows of box-drawing glyphs spelling **GOPNIK
 │     │    │ │    │  │    │  │/   │  │   \      ← color 6
 │     └────┘ │    │  │    │  │    │  │    \=    ← color 7
                                                 
-Версия 1.025
+Версия 1.02
 Нажми какую-нибудь кнопку
 2003 year, June, Sept
-by V.P.U.
+by V.P.
 ```
 
-Each row is in its own color, producing a rainbow effect.
+Each row is in its own color, producing a rainbow effect. Version and credit
+text above use the verified string boundaries, not the overlong raw fragments.
 
 ## What's reproduced in the web port now
 
-- `src/states/title.js` — the title screen rendered above (with a blinking-`?` cursor).
-- `src/states/menu.js` — the recovered command help screen from EXE @ 0xBFDF.
+- `src/states/title.js` — the reconstructed title screen, with a continue/new-game
+  route when an autosave is present.
+- `src/states/difficulty.js` — four classes (0–3), a bonus-description toggle (4),
+  and name entry; the filename does not denote a difficulty selector.
+- `src/states/play.js` — command REPL, district progression, combat, locations,
+  shops, equipment, and encounters, with the reconstruction and tuning caveats
+  above. Browser saves and JSON transfer replace the original save format.
 - `src/render.js` + `src/font_cp866.js` — glyphs are now blitted from the
-  authentic FreeDOS CP866 8x16 VGA bitmap font (Session 21), so on-screen
-  Cyrillic / box-art is pixel-identical to the original under Russian DOS.
-  The `^<`/`^#`/`^/`/`^,`/`^!`/`^?`/`^=` color-escape specials are still
-  undecoded (pass through as literal chars) — that decoder is still a
-  Ghidra-phase TODO.
+  FreeDOS CP866 8x16 VGA bitmap font (Session 21). The punctuation-selector
+  handling and its differences from port-authored color codes are described
+  under "Color escape encoding" above.
 
 ## What's left (resumable)
 
 1. **Phase 1 (Ghidra) — dump now regenerable headless.** `tools/pyghidra_dump.py` (PyGhidra; see CLAUDE.md "Ghidra (headless dump)") imports + auto-analyzes the binary and writes `notes/ghidra_{functions,decomp,strings}.txt` — **123 functions** with C decompilation (vs the 8 the Capstone tracer reached). Already identified: `FUN_1000_6a0d` = user `main()`, `FUN_1f16_031a` = `getch` (INT 16h, 60 callers), `FUN_1f16_0614` = conio INT 10h video wrapper (15 callers), and the INT 21h file-IO cluster in seg `1f78`/`1f16`. Remaining interactive work (optional, low-priority — the `^N` decoder and save format it was meant to crack are both resolved/decided): walk `ghidra_decomp.txt` to label the encounter/stat-formula functions for the per-location-encounters chunk.
 2. ~~**Phase 1b — save format**: reverse the binary `.sav` layout.~~ **Dropped** — the port uses localStorage + JSON export/import (`src/save_transfer.js`); see "Save format — decided" above.
 3. **Phase 2 — full screen catalog**: 1,930 raw fragments are now in `assets/screens_raw.json`. Cluster into screens (cf. `extract_screens.py` output), map each cluster to a state name.
-4. **Phase 3 — more states**: build modules for fight, gym, market, club, dealer, girlfriend, god encounter, dean encounter.
-5. **Phase 3 — input parser**: implement the text-command prompt (the original reads a buffer with `getch` loop, terminated by Enter). Currently we use single-key navigation.
+4. **Gameplay comparison**: the fight, gym, market, club, dealer, girlfriend, temple, and boss handlers already exist in `src/states/play.js`. Further work can compare their details against original evidence while preserving the distinction between recovery and intentional tuning.
+5. **Input parser**: the command prompt is implemented, including Enter-terminated commands and location sub-menus. Any further comparison should start from the current `play.update()` rather than the earlier single-key skeleton.
 
 ## Tooling notes
 

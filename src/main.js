@@ -1,19 +1,19 @@
 // GOPNIK web port — boot + state machine.
 //
-// Confirmed in dosbox-x: title -> name/year prompt -> intro narrative ->
-// dialog with Dean -> rules -> difficulty selection -> command REPL.
+// New game: title -> narrative / Dean dialog / rules -> class and name
+// selection -> command REPL. The title can also resume an existing autosave.
 
 // Version-tag the imports so browsers re-fetch when we edit modules.
 // Bump the version suffix any time you edit a module file.
-import { Renderer, makeBuffer, COLS, ROWS, writeAt, clearBuffer } from './render.js?v=59';
-import { InputQueue, attachInput } from './input.js?v=59';
-import { Rand } from './rng.js?v=59';
-import { title } from './states/title.js?v=59';
-import { menu  } from './states/menu.js?v=59';
-import { intro } from './states/intro.js?v=59';
-import { difficulty } from './states/difficulty.js?v=59';
-import { play } from './states/play.js?v=59';
-import { victory } from './states/victory.js?v=59';
+import { Renderer, makeBuffer, COLS, ROWS, writeAt, clearBuffer } from './render.js?v=60';
+import { InputQueue, attachInput } from './input.js?v=60';
+import { Rand } from './rng.js?v=60';
+import { title } from './states/title.js?v=60';
+import { menu  } from './states/menu.js?v=60';
+import { intro } from './states/intro.js?v=60';
+import { difficulty } from './states/difficulty.js?v=60';
+import { play } from './states/play.js?v=60';
+import { victory } from './states/victory.js?v=60';
 
 const canvas   = document.getElementById('screen');
 const touchpad = document.getElementById('touchpad');
@@ -44,15 +44,16 @@ if (savebar) {
 }
 
 const buf = makeBuffer(COLS, ROWS);
+// Reference generator exposed for development; play.js uses Math.random().
 const rng = new Rand(((Date.now() & 0xFFFF) << 16) | 1);
 
 const boot = {
   lines: [
-    '^7GOPNIK.EXE  ^7v1.02  ^7june/sept 2003 by V.P.U.',
+    '^7GOPNIK.EXE  ^7v1.02  ^7june/sept 2003 by V.P.',
     '',
-    '^Aweb port  ^7- reverse-engineered from a 88,656-byte MS-DOS binary',
+    '^Aweb port  ^7- reconstructed from an 88,656-byte MS-DOS binary',
     '          ^7- no emulator; native HTML5/Canvas',
-    '          ^7- ground-truth verified in DOSBox-X',
+    '          ^7- recovered mechanics + selected balance adjustments',
     '',
     '^Bboot      ^7. text-mode 80x25 renderer        ^Aready',
     '^Bboot      ^7. CGA 16-color palette            ^Aready',
@@ -60,9 +61,9 @@ const boot = {
     '^Bboot      ^7. CP866 (Cyrillic) text           ^Aready',
     '^Bboot      ^7. title / intro / class select     ^Aready',
     '^Bboot      ^7. command REPL                    ^Eworking',
-    '^Bboot      ^7. fight / market / club / etc     ^6Wip',
+    '^Bboot      ^7. fight / market / club / etc     ^Aplayable',
     '^Bboot      ^7. localStorage + JSON saves      ^Aready',
-    '^Bboot      ^7. RNG (Borland LCG, 0x015A4E35)  ^Aready',
+    '^Bboot      ^7. gameplay RNG (Math.random)      ^Aready',
   ],
   ticks: 0,
   enter() { this.ticks = 0; },
