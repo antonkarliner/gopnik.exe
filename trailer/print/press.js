@@ -91,7 +91,7 @@ const DESIGNS = {
   poster_exe(E) {
     const COLS = 354, F = 8, W = 3508, H = 4960, X0 = (W - COLS * F) / 2, Y0 = 300, B = E.exeBytes, d = new Uint8Array(W * H * 4); for (let i = 0; i < d.length; i += 4) { d[i] = 6; d[i + 1] = 6; d[i + 2] = 9; d[i + 3] = 255; }
     const px = (x, y, c) => { const o = (y * W + x) * 4; d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; }, S = 38, SY = 19, fx = (COLS - 8 * S) / 2, fy = 26; const face = (x, y) => { const gx = Math.floor((x - fx) / S), gy = Math.floor((y - fy) / SY); return gx >= 0 && gx < 8 && gy >= 0 && gy < 10 && bit(2, gx, gy + 3); };
-    const text = b => (b >= 128 && b < 176) || (b >= 224 && b < 242); for (let i = 0; i <= B.length; i++) { const x = i % COLS, y = (i / COLS) | 0, b = i < B.length ? B[i] : 0xDB, on = face(x, y), t = text(b) || (b === 32 && (text(B[i - 1]) || text(B[i + 1]))); const ink = i === B.length ? [255, 255, 255] : on ? (t ? [30, 4, 4] : [96, 18, 18]) : t ? [214, 168, 72] : [92, 62, 34], bg = on ? (t ? [255, 92, 92] : [232, 66, 66]) : null; for (let gy = 0; gy < 16; gy++) for (let gx = 0; gx < 8; gx++) { const k = bit(b, gx, gy); if (k || bg) px(X0 + x * F + gx, Y0 + y * 16 + gy, k ? ink : bg); } }
+    const text = b => (b >= 128 && b < 176) || (b >= 224 && b < 242); for (let i = 0; i <= B.length; i++) { const x = i % COLS, y = (i / COLS) | 0, b = i < B.length ? B[i] : 0xDB, on = face(x, y), t = text(b) || (b === 32 && (text(B[i - 1]) || text(B[i + 1]))); const ink = i === B.length ? [255, 255, 255] : on ? (t ? [30, 4, 4] : [96, 18, 18]) : t ? [255, 214, 104] : [124, 86, 48], bg = on ? (t ? [255, 92, 92] : [232, 66, 66]) : null; for (let gy = 0; gy < 16; gy++) for (let gx = 0; gx < 8; gx++) { const k = bit(b, gx, gy); if (k || bg) px(X0 + x * F + gx, Y0 + y * 16 + gy, k ? ink : bg); } }
     const put = (s, x, y, k, c) => overlayText(d, W, H, s, Math.round(x ?? (W - [...s].length * 8 * k) / 2), y, k, c); put('ВСЯ ИГРА. БУКВАЛЬНО.', X0, 4390, 17, WHITE); put('GOPNIK.EXE, 2003 год: 88 656 байт, 88 656 символов', X0, 4668, 7, YEL); const r = URL_.slice(8); put(r, W - X0 - r.length * 32, 4818, 4, GREY); put('Оригинал: V.P.U.', X0, 4818, 4, GREY); return { flat2d: d, w: W, h: H };
   },
 
@@ -106,8 +106,8 @@ const DESIGNS = {
 
   // ── poster: the Rector ──
   poster_rector(E, q) {
-    const c = new Cells(44, 34), P = 9.9, base = 1010; block(E, 44); const x0 = 6, y0 = 6; big(null, '☻', x0, y0, (x, y, k, gx, gy) => c.set(x, y, ' ', 0, 14, .95 + .3 * hash(x, y, 9)), { sx: 4, sy: 2, top: 3, bottom: 13 }); for (const gx of [2, 5]) for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) c.set(x0 + gx * 4 + i, y0 + 4 + j, ' ', 0, 12, 1.7);
-    return { ...night(E, c, q, { L: [[-200, 8, 20, 0, .01]], rain: .14, sky: 1.1, exp: 1.4, pud: .30, B: [{ s: 'me15', x: 0, z: 60, m: .36, e: 1.5 }], at: facing(E, 0, (base - 1240) / P, base / P, 1.7, 110) }), glow: { draw: captions([{ s: 'Ты отчислен мудак!!!', y: 1096, k: 5, c: RED }, ...imprint], E.k) } };
+    const c = new Cells(44, 34), P = 9.9, base = 985; block(E, 44); const x0 = 6, y0 = 6; big(null, '☻', x0, y0, (x, y, k, gx, gy) => c.set(x, y, ' ', 0, 14, .95 + .3 * hash(x, y, 9)), { sx: 4, sy: 2, top: 3, bottom: 13 }); for (const gx of [2, 5]) for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) c.set(x0 + gx * 4 + i, y0 + 4 + j, ' ', 0, 12, 1.7);
+    return { ...night(E, c, q, { L: [[-200, 8, 20, 0, .01]], rain: .14, sky: 1.1, exp: 1.4, pud: .30, B: [{ s: 'me15', x: 0, z: 58, m: .27, e: 1.5 }], at: facing(E, 0, (base - 1240) / P, base / P, 1.7, 110) }), glow: { draw: captions([{ s: 'Ты отчислен мудак!!!', y: 1092, k: 5, c: RED }, ...imprint], E.k) } };
   },
 };
 
