@@ -30,7 +30,7 @@ vec4 asphalt(vec2 q,float s){ vec4 a=chips(q*s), b=chips(q*s*2.3+4.7), c=chips(q
 const captions = (L, U) => (img, W, H) => { for (const l of L) { const k = Math.round(l.k * U), n = [...l.s].length * 8 * k, x = Math.round(l.x != null ? (l.x < 0 ? W + l.x * U - n : l.x * U) : (l.cx ?? W / U / 2) * U - n / 2), y = Math.round(l.y * U), a = l.a ?? 1; if (l.shade !== 0) for (const [dx, dy] of [[1, 1], [2, 1], [-1, 0], [0, -1], [1, 0], [0, 1]]) overlayText(img, W, H, l.s, x + dx * k, y + dy * k, k, [0, 0, 0], Math.round(a * 158)); overlayText(img, W, H, l.s, x, y, k, l.c, Math.round(a * 255)); } };
 const WHITE = [255, 255, 255], GREY = [170, 170, 170], RED = [255, 85, 85], YEL = [255, 255, 85], CYAN = [85, 255, 255];
 const street = L => L.map(([x, y, z]) => [{ s: 'lamp', x: x - 1.0, z: z - .1, m: y * .0104, a: 2 }, { s: 'head', x, y: y - .15, z: z + .02, m: .13, e: 14 }]).flat();
-const night = (E, c, q, { L, B, at, exp = 1.35, rain = .10, sky = 1.4, spp = 110, wall = 1 }) => ({ kind: 'world', spp: q(spp), base: { ...worldBase(E, c), ...lampLights(L), ...bills(E, B), uRain: rain, uSpill: .30, uSky: sky, uWall: wall }, at: () => ({ uT: 41, ...at }), post: { u: { uExp: exp, uBloomK: .16, uVig: .35, uGrain: .025 } } });
+const night = (E, c, q, { L, B, at, exp = 1.35, rain = .10, sky = 1.4, spp = 110, wall = 1, pud = .455 }) => ({ kind: 'world', spp: q(spp), base: { ...worldBase(E, c), ...lampLights(L), ...bills(E, B), uRain: rain, uSpill: .30, uSky: sky, uWall: wall, uPud: pud }, at: () => ({ uT: 41, ...at }), post: { u: { uExp: exp, uBloomK: .16, uVig: .35, uGrain: .025 } } });
 const imprint = [{ s: 'Оригинал: V.P.U., 2003', x: 44, y: 1202, k: 1, c: GREY }, { s: URL_.slice(8), x: -44, y: 1202, k: 1, c: GREY }];
 const DESIGNS = {
   // ── the front of the box is the front of the house: 64 x 33 windows ──
@@ -80,9 +80,9 @@ const DESIGNS = {
 
   // ── poster: the yard ──
   poster_yard(E, q) {
-    const c = new Cells(38, 26); block(E, 38); people(c, 12, .10, (x, y) => y < 1 || (y > 11.5 && y < 14 && false) || y > 24);
+    const c = new Cells(38, 26); block(E, 38); people(c, 12, .14, (x, y) => y < 1 || y > 24 || ((x < 4 || x > 33) && hash(x, y, 91) < .5));
     for (const [t, y0] of [['ГОП', 2], ['НИК', 13]]) big(null, t, 5, y0, (x, y) => c.set(x, y, hash(x, y, 23) > .95 ? '☻' : ' ', 0, 15, 1.0 + .5 * hash(x, y, 24)), { top: 3, bottom: 13, step: 10 });
-    const P = 11.72, base = 985, z = 52, m = .40, L = [[-25, 8.4, 40, .0016, .9], [27, 8.4, 46, .0019, 1.0]];
+    const P = 11.72, base = 985, z = 52, m = .40, L = [[-20.5, 8.4, 44, .0015, .75], [19.8, 8.4, 47, .0017, .8]];
     return { ...night(E, c, q, { L, B: [...street(L), { s: 'me15', x: -12.2, z, m: m * .92, e: 1.5 }, { s: 'he12', x: 4.4, z, m: m * .88, e: 1.3 }, { s: 'he12', x: 9.2, z: z + .4, m: m * 1.12, e: 1.3 }, { s: 'he12', x: 14.0, z, m: m * .82, e: 1.3 }], at: facing(E, 0, (base - 1240) / P, base / P, 1.7, 100) }),
       glow: { draw: captions([{ s: 'Слышь. Браузер есть?', x: 176, y: 868, k: 4, c: RED }, { s: 'DOS-игра 2003 года. Теперь в браузере.', y: 1096, k: 2, c: CYAN }, { s: 'Бесплатно. Без регистрации и СМС.', y: 1140, k: 2, c: YEL }, ...imprint], E.k) } };
   },
@@ -97,22 +97,22 @@ const DESIGNS = {
 
   // ── poster: 37 ranks, one floor each, and the roof ──
   poster_ranks(E, q) {
-    const ROWS = 40, c = new Cells(50, ROWS), P = 7.34, base = 1000; block(E, 50); const tier = i => i < 7 ? 6 : i < 15 ? 10 : i < 27 ? 11 : 14; RANKS.slice(0, 36).forEach((s, i) => c.center(ROWS - 2 - i, s, tier(i), 0, i < 7 ? 2.6 : 1.75)); people(c, 9, .10, (x, y) => c.ch[y * 50 + x] === 32 && [...Array(5)].every((_, i) => { const u = x + i - 2; return u < 0 || u > 49 || c.ch[y * 50 + u] === 32; }));
+    const ROWS = 40, c = new Cells(50, ROWS), P = 8.0, base = 1040; block(E, 50); const tier = i => i < 7 ? 6 : i < 15 ? 10 : i < 27 ? 11 : 14; RANKS.slice(0, 36).forEach((s, i) => c.center(ROWS - 2 - i, s, tier(i), 0, i < 7 ? 2.6 : 1.75)); people(c, 9, .10, (x, y) => c.ch[y * 50 + x] === 32 && [...Array(5)].every((_, i) => { const u = x + i - 2; return u < 0 || u > 49 || c.ch[y * 50 + u] === 32; }));
     const top = BY0 + ROWS * CH + 1.1, L = [[-30, 8.4, 30, .0010, 1.0], [33, 8.4, 34, .0012, 1.0]], m = .40, frame = [];
     sign(E, 'frame', 224, 24, dot => { for (let x = 0; x < 224; x++) for (const y of [0, 16, 23]) dot(x, y, [40, 34, 36]); for (let x = 3; x < 224; x += 31) for (let y = 0; y < 24; y++) { dot(x, y, [40, 34, 36]); } }); const sm = .335;
     return { ...night(E, c, q, { L, sky: 1.2, B: [...street(L), { s: 'frame', x: 0, y: top - .6, z: .2, m: sm, a: 2.5, e: .02 }, { s: 'sign', x: 0, y: top + 2.0, z: .3, m: sm, e: 1.9 }, { s: 'me15', x: -9, z: 40, m, e: 1.5 }], at: facing(E, 0, (base - 1240) / P, base / P, 1.7, 150) }),
-      glow: { draw: captions([{ s: '←', x: 415, y: 1011, k: 3, c: WHITE }, { s: 'Ты здесь', x: 443, y: 1011, k: 3, c: WHITE }, { s: 'КАРЬЕРНАЯ ЛЕСТНИЦА', y: 1078, k: 5, c: YEL }, ...imprint], E.k) } };
+      glow: { draw: captions([{ s: '←', x: 400, y: 1022, k: 3, c: WHITE }, { s: 'Ты здесь', x: 430, y: 1022, k: 3, c: WHITE }, { s: 'КАРЬЕРНАЯ ЛЕСТНИЦА', y: 1100, k: 5, c: YEL }, ...imprint], E.k) } };
   },
 
   // ── poster: the Rector ──
   poster_rector(E, q) {
     const c = new Cells(44, 34), P = 9.9, base = 1010; block(E, 44); const x0 = 6, y0 = 6; big(null, '☻', x0, y0, (x, y, k, gx, gy) => c.set(x, y, ' ', 0, 14, .95 + .3 * hash(x, y, 9)), { sx: 4, sy: 2, top: 3, bottom: 13 }); for (const gx of [2, 5]) for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) c.set(x0 + gx * 4 + i, y0 + 4 + j, ' ', 0, 12, 1.7);
-    return { ...night(E, c, q, { L: [[-200, 8, 20, 0, .01]], rain: .14, sky: 1.1, exp: 1.4, B: [{ s: 'me15', x: 0, z: 60, m: .36, e: 1.5 }], at: facing(E, 0, (base - 1240) / P, base / P, 1.7, 110) }), glow: { draw: captions([{ s: 'Ты отчислен мудак!!!', y: 1096, k: 5, c: RED }, ...imprint], E.k) } };
+    return { ...night(E, c, q, { L: [[-200, 8, 20, 0, .01]], rain: .14, sky: 1.1, exp: 1.4, pud: .30, B: [{ s: 'me15', x: 0, z: 60, m: .36, e: 1.5 }], at: facing(E, 0, (base - 1240) / P, base / P, 1.7, 110) }), glow: { draw: captions([{ s: 'Ты отчислен мудак!!!', y: 1096, k: 5, c: RED }, ...imprint], E.k) } };
   },
 };
 
 export async function print(name, w, h, k, quality) {
-  const small = name === 'poster_exe', E = new Engine(document.getElementById('c'), small ? 64 : w, small ? 64 : h);   // that one is drawn without light E.asp = w / h; E.k = k; await loadAssets([]); await E.loadExe();
+  const small = name === 'poster_exe', E = new Engine(document.getElementById('c'), small ? 64 : w, small ? 64 : h); /* that one is drawn without light */ E.asp = w / h; E.k = k; await loadAssets([]); await E.loadExe();
   const job = await DESIGNS[name](E, x => Math.max(4, Math.round(x * quality)), k); const send = async (d, n) => { const r = await fetch(`/frame?n=${n}&v=${name}`, { method: 'POST', body: d }); if (!r.ok) throw new Error('sink ' + r.status); };
   if (job.flat2d) return send(job.flat2d, 0);
   if (job.glow) E.glowText('g', job.glow.k ?? 1.35, job.glow.draw); if (job.flat) E.overlay('f', job.flat);
