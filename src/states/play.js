@@ -4,10 +4,10 @@
 // Market/dealer: EXE @ 0xA4AD / 0xAA25 / 0xAB89 / 0xBCD6
 // Rector: EXE @ 0x464A / 0x5128 / 0x505A
 
-import { clearBuffer, writeAt, COLS, ROWS } from '../render.js?v=63';
-import { armVictory, VICTORY_RANK, FINAL_RANK } from './victory.js?v=63';
-import { rankForRep } from './ranks.js?v=63';
-import { downloadSave, pickSaveFile, importSave, downloadLog } from '../save_transfer.js?v=63';
+import { clearBuffer, writeAt, COLS, ROWS } from '../render.js?v=64';
+import { armVictory, VICTORY_RANK, FINAL_RANK } from './victory.js?v=64';
+import { rankForRep } from './ranks.js?v=64';
+import { downloadSave, pickSaveFile, importSave, downloadLog } from '../save_transfer.js?v=64';
 
 // ── Help table ────────────────────────────────────────────────────────────────
 const HELP = [

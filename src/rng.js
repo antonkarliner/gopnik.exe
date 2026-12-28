@@ -3,14 +3,13 @@
 // Borland's rand() / srand() use a 32-bit linear-congruential generator:
 //   seed = seed * 0x015A4E35 + 1
 //   rand() returns (seed >> 16) & 0x7FFF
-// This implementation is bit-exact with the original on every value
-// from any starting seed, so a port driven by the same seed and the
-// same input sequence produces identical outcomes.
+// This helper implements that recurrence and is retained as a reference.
+// Current gameplay rolls in states/play.js use Math.random(), not this class.
+// Matching DOS outcomes would also require a verified starting RNG state,
+// matching draw order and range mapping, and matching gameplay rules.
 //
-// Phase 1 confirms the seed source: Borland C runtime initializes
-// `_randseed` to 1 unless `srand(time(NULL))` is called; the calls to
-// INT 21h AH=2C (get-time) found in the binary suggest time-based
-// seeding.
+// This helper defaults to seed 1. The original game's seeding has not been
+// verified: DOS get-time calls alone do not establish how srand was used.
 
 const A = 0x015A4E35;
 

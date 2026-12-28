@@ -1,3 +1,16 @@
+# Session 46 — Integrate PR #1 with local work (`?v=64`)
+
+Combined the credits and documentation from `a0b7f2a` with the gameplay,
+replay tests and trailer sources in `7fe16bc`. Both branches had a Session
+40 entry, so both are preserved below. The game and the cold-resume test
+now use the same `?v=64` module URLs.
+
+All 20 gameplay tests passed. The 192 seeded replays and trailer readability
+check completed successfully. A Node smoke test verified the boot and title
+credits and the transition to the intro.
+
+---
+
 # Session 45 — PR #1 review and merge
 
 Merged [PR #1](https://github.com/antonkarliner/gopnik.exe/pull/1) into
@@ -138,6 +151,49 @@ and 36 games respectively out of 48 each.
   of the game. Human difficulty still needs playtesting.
 
 See README for the baseline, unchanged-policy, adapted and gym-control commands.
+
+---
+
+# Session 40 — Correct credits and document current behavior (`?v=60`)
+
+Corrected documentation and visible copy after comparing the current source
+with the original executable's string boundaries.
+
+## Credits and version
+
+- The original credit ends at **V.P.** The 77-byte string prefixed at
+  `0x1B44` ends at `0x1B91`; the next byte, `0x55` (printable `U`), begins
+  machine code. It was incorrectly included in earlier transcriptions.
+- The version is **1.02**. The string prefixed at `0x1AD0` ends at
+  `0x1B0D`; `0x35` (printable `5`) at `0x1B0E` is the next string's
+  length, not another version digit.
+- Updated the page subtitle, boot/title screens, README, developer guides,
+  and findings. The evidence is recorded in `notes/findings.md`.
+- Historical entries below retain what was observed or displayed at the
+  time. Their older credit/version readings are superseded by this correction.
+
+## Documentation and display copy
+
+- Describe the project as a browser reconstruction with recovered material,
+  browser conveniences, and selected balance adjustments. Recovered values
+  are not necessarily retained unchanged, and full decompilation is not claimed.
+- Clarify that gameplay uses `Math.random()`. `src/rng.js` is a reference
+  helper; its presence does not provide matching DOS sequences or saved RNG
+  state. Updated its comments without changing the generator or its callers.
+- Update playable status, class/name selection, title-screen resume, current
+  save storage, and the distinction between recovered and tuned formulas.
+- Keep module import cache versions at `?v=60` so the corrected display copy
+  is loaded consistently.
+
+## Verification
+
+- Rechecked the credit/version boundaries in the unchanged GitHub reference
+  binary without executing it.
+- `git diff --check` passes, and all JavaScript files under `src/` pass
+  `node --input-type=module --check`.
+- Reviewed source diffs: changes are display strings, comments, and module
+  cache URLs. Gameplay rules, RNG behavior, and save data are unchanged.
+- Preserved the original binary, raw extracts, and historical session entries.
 
 ---
 

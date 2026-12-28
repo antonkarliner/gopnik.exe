@@ -1,8 +1,7 @@
 // Intro / narrative state.
 //
-// After the title, the game enters a sequence of narrative + dialog
-// screens. Confirmed in dosbox-x: title -> name prompt -> intro text
-// -> Dean/spectator dialog -> rules -> difficulty selection.
+// A new game enters narrative / Dean dialog / rules screens after the title,
+// then proceeds to class and name selection in difficulty.js.
 //
 // Sources from the EXE (CP866-decoded):
 //   frag @ 0x81B1: "Ты приехал в Ельцовку. Отовсюду доносятся крики
@@ -15,7 +14,7 @@
 //     характер" → stat explanation → per-location пояснения). Transcribed
 //     with gameplay explanations updated to match the port.
 
-import { clearBuffer, writeAt, COLS, ROWS } from '../render.js?v=63';
+import { clearBuffer, writeAt, COLS, ROWS } from '../render.js?v=64';
 
 const PAGES = [
   {
