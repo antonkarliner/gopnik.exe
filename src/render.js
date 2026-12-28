@@ -1,4 +1,4 @@
-import { GLYPHS, CP866_BY_CHAR } from './font_cp866.js?v=37';
+import { GLYPHS, CP866_BY_CHAR } from './font_cp866.js?v=60';
 
 // 80x25 text-mode renderer for the GOPNIK web port.
 //

@@ -1,23 +1,25 @@
 # GOPNIK.EXE web port
 
-Faithful browser reimplementation of `GOPNIK.EXE`, an 88,656-byte MS-DOS
-Russian street-life text RPG from 2003 by V.P.U.
+Browser reconstruction of `GOPNIK.EXE`, an 88,656-byte MS-DOS
+Russian street-life text RPG from 2003 by V.P.
 
-This is not an emulator. The game is being reverse-engineered and rebuilt in
-plain HTML, Canvas, and JavaScript so it can run in a modern browser while
-matching the original DOS behavior as closely as possible.
+The game runs directly in plain HTML, Canvas, and JavaScript without an
+emulator. It combines recovered DOS text, presentation, and mechanics with
+reconstructed details, browser conveniences, and selected balance changes.
+Reverse engineering is ongoing; the differences are documented below.
 
 ## Status
 
-The port has a playable walking skeleton:
+The port is playable, with:
 
 - 80x25 VGA-style text renderer on `<canvas>`
 - CP866 Cyrillic 8x16 bitmap font
-- boot, title, intro, difficulty, and play states
+- boot, title, intro, class selection, gameplay, and victory states
 - command REPL with the recovered command vocabulary
-- location handlers, combat loop, shops, training, club, vet, and save transfer
-- Borland C++ 3.1 `rand()` reproduction
-- localStorage saves plus JSON export/import
+- district progression, combat, shops, training, club, den, vet, and encounters
+- browser autosaves, resume from the title, and JSON save export/import
+- scrollback and downloadable game logs for bug reports
+- a reference Borland-style `rand()` implementation, separate from gameplay
 - reverse-engineering notes and extractor/disassembly tools
 
 See [notes/SESSION_LOG.md](notes/SESSION_LOG.md) for the development diary and
@@ -25,16 +27,20 @@ See [notes/SESSION_LOG.md](notes/SESSION_LOG.md) for the development diary and
 
 ## Faithfulness and rebalancing
 
-The goal is a faithful port, and where a mechanic or value has been recovered
-from the original binary (via disassembly / Ghidra decompilation / extracted
-strings) the port reproduces it — these are flagged with EXE offsets in the
-code comments and in `notes/findings.md`.
+Disassembly, Ghidra decompilation, and extracted strings inform the
+reconstruction. EXE offsets in code comments and `notes/findings.md` identify
+the evidence for a mechanic or value. Some recovered values are reproduced;
+others have subsequently been tuned, so an offset alone does not establish
+that the current implementation matches the original.
 
 That said, **not every value is faithful to the source**. Some are port
 additions or have been **rebalanced for playability**, because the original
 value was never recovered or simply did not feel good in a browser session.
 Examples:
 
+- **Combat accuracy, enemy HP, and enemy armor** were adjusted after their
+  original formulas were recovered, to shorten fights. The original and port
+  formulas are recorded in `notes/findings.md` under "Port reconciliation".
 - The **понтовость (street-cred) economy** has been tuned — the price/gain of a
   round of beer in the притон uses diminishing returns, and the club/backup
   thresholds were raised, so cred is earned rather than maxed in a couple of
@@ -52,6 +58,18 @@ When in doubt, the code comments distinguish RE-grounded values (with offsets)
 from tuned-for-feel ones, and `notes/SESSION_LOG.md` records the reasoning
 behind each balance change.
 
+### Randomness and replay
+
+Current gameplay uses `roll(n)` in `src/states/play.js`, which calls
+`Math.random()`. The reference `Rand` class in `src/rng.js` implements a
+Borland-style generator, but its instance in `src/main.js` does not drive
+gameplay. Its presence does not make the game's random sequence match DOS.
+
+Reproducible replay would require a controlled generator and recorded RNG
+state. Matching a DOS run would also require the same call order, range
+mapping, and game rules. Switching generators alone would not establish
+equivalence; the current JSON saves do not record RNG state.
+
 ## Run
 
 Start a local static server from the repository root:
@@ -66,13 +84,19 @@ Then open:
 http://localhost:8000
 ```
 
-The current flow is:
+For a new game, the flow is:
 
 ```text
-boot -> title -> intro -> difficulty -> play REPL
+boot -> title -> intro -> class selection and name -> play REPL
 ```
 
-Click the game screen before typing. Press `F` for fullscreen.
+Class selection lives in `src/states/difficulty.js`: choices 0–3 select a
+class, and 4 toggles the bonus descriptions. It is not a difficulty selector.
+With an existing save, press Enter at the title to continue directly into
+play, or N to start a new game.
+
+Click the game screen before typing. Press `F` at the title or intro for
+fullscreen; during gameplay, `f` is the gun command.
 
 ## Development
 
@@ -115,7 +139,7 @@ repository are released under the **GNU General Public License v2.0**.
 See [LICENSE](LICENSE) for the full text.
 
 `GOPNIK.EXE` is **not** covered by this license. It is an original 2003
-MS-DOS program credited to "V.P.U." and is included here solely as a
+MS-DOS program credited to "V.P." and is included here solely as a
 reference artifact for reverse-engineering and preservation purposes. All
 rights to the original binary remain with its author(s). If you are the
 author or rights holder and have concerns about its inclusion, please open
