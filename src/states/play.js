@@ -4,10 +4,10 @@
 // Market/dealer: EXE @ 0xA4AD / 0xAA25 / 0xAB89 / 0xBCD6
 // Rector: EXE @ 0x464A / 0x5128 / 0x505A
 
-import { clearBuffer, writeAt, COLS, ROWS } from '../render.js?v=59';
-import { armVictory, VICTORY_RANK, FINAL_RANK } from './victory.js?v=59';
-import { rankForRep } from './ranks.js?v=59';
-import { downloadSave, pickSaveFile, importSave, downloadLog } from '../save_transfer.js?v=59';
+import { clearBuffer, writeAt, COLS, ROWS } from '../render.js?v=63';
+import { armVictory, VICTORY_RANK, FINAL_RANK } from './victory.js?v=63';
+import { rankForRep } from './ranks.js?v=63';
+import { downloadSave, pickSaveFile, importSave, downloadLog } from '../save_transfer.js?v=63';
 
 // ── Help table ────────────────────────────────────────────────────────────────
 const HELP = [
@@ -25,11 +25,11 @@ const HELP = [
   ['sv',   'приглядеться к мудаку (активный враг)'],
   ['k',    'гасить мудака'],
   ['f',    'пальнуть из самопала (нужен ствол + патроны)'],
-  ['v',    'позвать подкрепление'],
+  ['v',    'позвать подкрепление (один раз за драку)'],
   ['run',  'свалить с драки (западло: −1 к стату, понт в ноль)'],
-  ['kos',  'схавать косяк'],
-  ['h',    'выпить пиво'],
-  ['mh',   'набухаться до чёртиков'],
+  ['kos',  'косяк: враг бьёт на 10% менее точно 2 раунда'],
+  ['h',    'пиво: +3 HP, +2 к урону и −5% точности на раунд'],
+  ['mh',   'набухаться: +8 HP, тот же эффект на 5 раундов'],
   ['name', 'сменить погоняло'],
   ['save', 'сохранить в браузер'],
   ['load', 'загрузить из браузера'],
@@ -67,7 +67,7 @@ function curClass() { return CLASS_BY_KEY[STATE.klass] || CLASS_LIST[0]; }
 // Понтовость cap scales with district: more headroom as you go deeper.
 // (EXE @ 0x595B anchor; extended for the port's 3-district arc.)
 const _PONT_MAX_TABLE    = [12, 16, 20];
-function pontMax() { return _PONT_MAX_TABLE[STATE.district] ?? 12; }
+function pontMax(district = STATE.district) { return _PONT_MAX_TABLE[district] ?? 12; }
 
 // Понт thresholds that gate locations/actions. Scale proportionally with district max
 // (~33% club, 50% backup, 25% borrow) so the grind stays consistent across districts.
@@ -92,13 +92,21 @@ const DEFAULT_STATE = {
   rep: 0, exp: 0,
   pont: 0,            // понтовость — street-cred, gates v/kl (EXE @ 0x9F0A)
   drunk: 0, high: 0,
+  // Persist fight progress and limits so Continue cannot reroll an encounter.
+  encounter: null, mentHeat: 0, bossCooldown: 0, blessCooldown: 0,
+  denThefts: 0, denHealed: false, denBorrowed: false, recovering: false,
   weapon_name: 'руки', weapon_dmg: 0,
   jacket: null,       // кожанка — понтовая броня от случайностей (EXE @ 0xa59a / 0x328a)
   jaw_guard: false,   // зубная защита боксёров (-75% jaw-break)
   has_gun: false,     // самопальный пистолет — даёт ranged-атаку f (EXE @ 0x6023)
   ammo: 0,            // патроны для самопала
+  chamberChecked: false,
   shades: false,      // затемнённые очки — уйти от ментов (EXE @ 0x5747)
   has_phone: false,   // краденый мобильник — подмога приходит быстрее (EXE @ 0xaac7)
+  redialUsed: false,  // one crossed line per district, saved even after a loss
+  phoneFresh: false, phoneReturned: false,
+  cardTricks: false, deck: 'unread',
+  metNamesake: false,
   nakolka: false,     // зоновская наколка — наезды −50% (EXE @ 0xab24)
   silencer: false,    // глушитель на самопал — тихий выстрел, менты не слышат (EXE @ 0xac38)
   ring: null,         // фенька — кольцо из храма: HP-регенерация + самозарост переломов (EXE @ 0x9477)
@@ -162,7 +170,20 @@ function migrateState(base, hadSave) {
   }
   if (!CLASS_BY_KEY[merged.klass]) merged.klass = 'pacan';  // pre-class saves
   if (typeof merged.pont !== 'number' || isNaN(merged.pont)) merged.pont = 0;
-  merged.pont = Math.max(0, Math.min(pontMax(), merged.pont));
+  // STATE is still being initialized on cold load. On import it belongs to
+  // the previous character, so always use the incoming district here.
+  if (!Number.isInteger(merged.district) || !_PONT_MAX_TABLE[merged.district]) merged.district = 0;
+  merged.pont = Math.max(0, Math.min(pontMax(merged.district), merged.pont));
+  for (const key of ['mentHeat', 'bossCooldown', 'blessCooldown', 'denThefts', 'drunk', 'high']) {
+    if (!Number.isSafeInteger(merged[key]) || merged[key] < 0) merged[key] = 0;
+  }
+  const enemy = merged.encounter;
+  if (!enemy || typeof enemy.name !== 'string' || !(enemy.hp > 0) || !(enemy.hp <= enemy.max_hp)
+      || !['hp', 'max_hp', 'str', 'dex', 'luck', 'level', 'armor'].every(k => Number.isSafeInteger(enemy[k]))) {
+    merged.encounter = null;
+  }
+  // Old saves could stack several copies of the only base armor item.
+  if (merged.jaw_guard) merged.armor = 2;
   if (typeof merged.ammo !== 'number' || isNaN(merged.ammo)) merged.ammo = 0;  // pre-gun saves
   merged.has_gun   = !!merged.has_gun;
   merged.shades    = !!merged.shades;
@@ -204,7 +225,7 @@ function readCheckpoint() {
   try {
     const raw = localStorage.getItem(CHECKPOINT_KEY);
     if (!raw) return null;
-    return { ...DEFAULT_STATE, ...JSON.parse(raw) };
+    return migrateState(JSON.parse(raw), true);
   } catch { return null; }
 }
 function resetState(s) {
@@ -233,6 +254,9 @@ export function getKlassId() { return curClass().id; }
 // autosave via armNewGame). `first_game` flips to false the first time
 // play.enter() runs after class creation.
 export function hasResumableGame() {
+  // Never offer to overwrite an existing save with fallback defaults if
+  // reading or migrating it failed at startup.
+  if (STATE.first_game !== false) return false;
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
              || localStorage.getItem('gopnik.state.v2')
@@ -278,9 +302,8 @@ const DISTRICTS = [
     gunZone: false,   // спальный район — менты патрулируют, стрелять нельзя (EXE @ 0x3754)
     victoryKind: 'fake',
     boss: () => ({
-      // The twist/fake first boss — meant to be the most approachable of the three.
-      // dex 6 → 75% hit (was 7/80%) so the opening showdown isn't a near-auto-hit.
-      name: 'Ректор', hp: 50, max_hp: 50, str: 12, dex: 6, luck: 4, armor: 0, level: 5,
+      // The vice-rector is the introduction to fights you cannot flee.
+      name: 'Ректор', hp: 42, max_hp: 42, str: 10, dex: 5, luck: 4, armor: 0, level: 5,
       loot: null, isBoss: true,
       intro: ['Тут заходит настоящий ректор.',
               'Мудак! ты тупой дебил, думал что я идиот?',
@@ -338,8 +361,6 @@ function blockedLocation(key) {
   return true;
 }
 
-// ── Enemy / encounter (session-only) ─────────────────────────────────────────
-let ENCOUNTER = null; // { name, hp, max_hp, str, dex, luck, armor, level, loot, isBoss?, isFinal?, isMent? }
 // When set, play.enter() narrates arrival in the new district (set on advance).
 let arrivalPending = false;
 
@@ -350,11 +371,16 @@ let arrivalPending = false;
 // Flurry: a turn swings repeatedly — hit% drops 90 points (one full clamp) per
 // swing, looping while it stays > 0 and the target's alive. So extra swings appear
 // once ACC_BASE + dex×5 > 90, each at progressively lower accuracy.
-// Урон = (Сила/2)..(Сила) + weapon_dmg.  Крит = Удача×3 %, adds +max-damage.
+// The same effective stats feed the combat rolls and s / sv readouts.
 const ACC_BASE = 45;
-function hitChance(dex)        { return ACC_BASE + dex * 5; }            // uncapped %
-function pctHit(dex)          { return Math.min(90, hitChance(dex)); }
-function canFlurry(dex)        { return hitChance(dex) > 90; }
+function hitChance(fighter) {
+  const penalty = fighter === STATE ? (STATE.drunk ? 5 : 0) : (STATE.high ? 10 : 0);
+  return ACC_BASE + fighter.dex * 5 - penalty;
+}
+function pctHit(fighter)       { return Math.min(90, hitChance(fighter)); }
+function canFlurry(fighter)    { return hitChance(fighter) > 90 && !fighter.broken_leg; }
+function critChance(fighter)   { return Math.min(fighter === STATE ? 54 : 30, (fighter.luck || 0) * 3); }
+function damageBonus()         { return STATE.weapon_dmg + (STATE.drunk ? 2 : 0); }
 function roll(n)               { return (Math.random() * n) | 0; }
 function rollDmg(str, bonus)   {
   const min = Math.max(1, Math.floor(str / 2) + bonus);
@@ -451,8 +477,9 @@ const MANIAC_INTRO = [
   'Рад познакомиться! Ну вот мы и встретились, мудак!',
 ];
 function spawnManiac(playerLevel, districtBonus = 0) {
-  const lvl = Math.max(2, playerLevel + districtBonus + 1);
   const d   = Math.round(districtBonus / 3);
+  // Tougher than a local, but still bounded (6 / 15 / 25) even at very high XP.
+  const lvl = Math.max(2, playerLevel + districtBonus + [1, 2, 4][d]);
   const st  = distributeStats(ENEMY_ARCHETYPES[9].w, lvl);  // беспредельщик shape
   const hp  = st.vit * 2 + st.str + 5;
   return { name: 'маньяк', hp, max_hp: hp, str: st.str, dex: st.dex, luck: st.luck,
@@ -470,19 +497,6 @@ function spawnMent(playerLevel, districtBonus = 0) {
            armor: 2, level: lvl, broken_jaw: false, broken_leg: false,
            loot: null, isMent: true };
 }
-// Session-only «шухер» heat — raised by gunfire, decays while wandering. The
-// higher it is, the more likely менты show up on the next `w`.
-let mentHeat = 0;
-
-// Пауза между «благодатными» встречами (маг Рушель Блаво / храм божий). После
-// любой из них держим cooldown в несколько шатаний, иначе на старте маг лезет
-// почти каждую минуту (см. wander-логику). Сессионный, не персистится.
-let blessCooldown = 0;
-
-// Пауза перед тем, как район-босс снова полезет после того, как он тебя завалил.
-// Без неё босс с шансом ~85%/шатание re-ambush'ил игрока сразу же на 20% HP —
-// death-spiral без шанса подготовиться (фидбек игрока). Сессионный, не персистится.
-let bossCooldown = 0;
 
 // ── Crowd lines (EXE @ 0x4823) ─────────────────────────────────────────────────
 const CROWD = [
@@ -642,7 +656,6 @@ const LOG_LIMIT = 300;
 const LOG_VIEW_ROWS = ROWS - 6;
 let logTop = 0;
 let logReview = false;
-let denThefts = 0;
 // When set, update() returns this state name on its next tick (used to
 // hand off to the victory end-game screen after the boss dies mid-round).
 let pendingState = null;
@@ -668,14 +681,9 @@ function scrollLogToTop() {
 function resetTransientState({ clearArrival = true } = {}) {
   input = '';
   mode = 'cmd';
-  ENCOUNTER = null;
   pendingState = null;
   if (clearArrival) arrivalPending = false;
-  mentHeat = 0;
   crowdTimer = 0;
-  blessCooldown = 0;
-  bossCooldown = 0;
-  denThefts = 0;
   scrollLogToBottom();
 }
 
@@ -813,6 +821,7 @@ function breakEnemyBone(e) {
   if (part === 0) {
     if (e.broken_jaw) return '^2Двойной урон!!! ';
     e.broken_jaw = true;
+    e.freshJaw = true;
     return '^2Двойной урон!!! Ты сломал врагу челюсть! ';   // EXE «Враг: А! козёл!»
   }
   if (part === 1) {
@@ -846,18 +855,20 @@ function breakPlayerBone() {
 // (double damage) + a possible bone break; damage is then reduced by the target's
 // armor. A broken нога drops the loser out of the flurry (no follow-up swing).
 function fightRound() {
-  const e = ENCOUNTER;
+  const e = STATE.encounter;
 
   // ── Player's turn ──
-  let pAcc = hitChance(STATE.dex);     // to-hit %, capped 90; −90 per extra swing
+  let pAcc = hitChance(STATE);     // to-hit %, capped 90; −90 per extra swing
+  const bonus = damageBonus();
+  if (STATE.drunk) STATE.drunk--;
   let pSwing = 0;
   do {
     pSwing++;
     if (pSwing === 2) println('^BЛовкость прёт — бьёшь ещё раз!', 0xB);
     if (roll(100) < Math.min(90, pAcc)) {
-      let dmg = rollDmg(STATE.str, STATE.weapon_dmg);
+      let dmg = rollDmg(STATE.str, bonus);
       let prefix = '';
-      if (roll(100) < STATE.luck * 3) {                  // крит = Удача×3 % (EXE)
+      if (roll(100) < critChance(STATE)) {
         dmg *= 2;                                        // EXE «Двойной урон!!!»
         prefix = breakEnemyBone(e);                      // ломает врагу кость
       }
@@ -872,13 +883,23 @@ function fightRound() {
     pAcc -= 90;
   } while (pAcc > 0);
 
-  // ── Enemy's turn ──
+  return enemyTurn();
+}
+
+function enemyTurn() {
+  const e = STATE.encounter;
+  if (e.hesitates) {
+    e.hesitates = false;
+    println('^7Ректор: А я тогда кто, блин?!', 0x7);
+    return false;
+  }
   println(`^4${e.name}: Получи гнида!!`, 0xC);
-  let eAcc = hitChance(e.dex);
+  let eAcc = hitChance(e);
+  if (STATE.high) STATE.high--;
   do {
     if (roll(100) < Math.min(90, eAcc)) {
       let dmg = rollDmg(e.str, 0);
-      const crit = roll(100) < (e.luck || 0) * 3;
+      const crit = roll(100) < critChance(e);
       if (crit) dmg *= 2;                                // EXE «Двойной урон!!!»
       dmg = applyArmor(dmg, effArmor());                 // player armor + кожанка
       STATE.hp -= dmg;
@@ -900,31 +921,45 @@ function fightRound() {
 }
 
 // ── Ranged attack — самопальный пистолет (EXE @ 0x6023) ────────────────────────
-// One loud, heavy hit with no enemy counter-attack that round. Spends a патрон
-// and raises «шухер» heat so менты may turn up while you next wander.
+// The first shot startles the enemy. Further shots allow a counterattack.
 function gunFire() {
-  const e = ENCOUNTER;
+  const e = STATE.encounter;
+  if (STATE.ammo > 0) {
+    STATE.ammo--;
+  } else {
+    const loaded = !STATE.chamberChecked && roll(5) === 0;
+    STATE.chamberChecked = true;
+    if (!loaded) {
+      println('^4Патроны кончились. Купи у барыг (^6bmar^4).', 0xC);
+      return;
+    }
+    println('^7Щёлк... А один-то в патроннике остался!', 0x7);
+  }
   const dmg = 8 + roll(8) + Math.floor(STATE.luck / 2);
   e.hp -= dmg;
-  STATE.ammo -= 1;
   if (STATE.silencer) {
     println(`^EПфф! Тихий выстрел из самопала на ${dmg}з. У него осталось ${Math.max(0, e.hp)}`, 0xE);
   } else {
     println(`^EБАХ! Ты пальнул из самопала на ${dmg}з. У него осталось ${Math.max(0, e.hp)}`, 0xE);
   }
   println(`^7Патронов осталось: ${STATE.ammo}`, 0x7);
-  if (!STATE.silencer) mentHeat += 2;  // громкий выстрел — менты могут нагрянуть
+  if (!STATE.silencer) STATE.mentHeat += 2;  // громкий выстрел — менты могут нагрянуть
   if (e.hp <= 0) { enemyDead(); return; }
-  println('^6Враг очканул от ствола и отскочил — в этот раз не достал тебя.', 0x6);
+  if (e.shot) return enemyTurn();
+  e.shot = true;
+  println('^6Враг отскочил! После следующего выстрела он ударит в ответ.', 0x6);
   persistState(STATE);
 }
 
 function enemyDead() {
-  const e = ENCOUNTER;
+  const e = STATE.encounter;
   const xp   = e.level * 5 + roll(5);
   const cash = roll(e.level * 3 + 3);
   STATE.exp += xp;
   STATE.rep += 1;
+  STATE.denHealed = false;
+  STATE.denBorrowed = false;
+  STATE.denThefts = Math.max(0, STATE.denThefts - 1);
 
   if (e.isBoss) {
     if (cash > 0) { STATE.money += cash; }
@@ -933,7 +968,7 @@ function enemyDead() {
       // Real Ректор НГУ down — true ending (EXE @ 0x158F3).
       STATE.rector_done = true;
       STATE.rank = FINAL_RANK;
-      ENCOUNTER = null;
+      STATE.encounter = null;
       armVictory(STATE.nick, 'final');
       pendingState = 'victory';
       persistState(STATE);
@@ -944,7 +979,13 @@ function enemyDead() {
     STATE.district = d + 1;
     STATE.district_kills = 0;
     STATE.found = {};   // new district — rediscover every location (EXE @ 0x4331)
-    ENCOUNTER = null;
+    // The journey gives the player a fresh start before rediscovering services.
+    STATE.hp = STATE.max_hp;
+    STATE.broken_jaw = STATE.broken_leg = false;
+    STATE.denThefts = STATE.mentHeat = STATE.blessCooldown = 0;
+    STATE.redialUsed = false;
+    STATE.deck = 'unread';
+    STATE.encounter = null;
     arrivalPending = true;
     armVictory(STATE.nick, DISTRICTS[d].victoryKind, DISTRICTS[d + 1].name);
     pendingState = 'victory';
@@ -958,6 +999,14 @@ function enemyDead() {
     STATE.district_kills += 1;
     println(`^2${e.name} сдох.`, 0xA);
     println(`^6За отпин врага ты получаешь ${xp} качков опыта.`, 0x6);
+    if (STATE.district === 0 && STATE.district_kills === bossKillGate()) {
+      // Give a first-time player a chance to prepare even on a bad map roll.
+      if (!isFound('trn')) {
+        STATE.found.trn = true;
+        println(`^2${LOCATIONS.trn.found}`, 0xA);
+      }
+      println('^EРектор тебя ищет! Подкачайся (trn) и подлечись перед прогулкой.', 0xE);
+    }
   }
 
   if (cash > 0) { STATE.money += cash; println(`^1Нашарил у него ${cash}р.`, 0xF); }
@@ -973,32 +1022,36 @@ function enemyDead() {
     }
   }
 
-  ENCOUNTER = null;
+  STATE.encounter = null;
   persistState(STATE);
 }
 
 function playerDead() {
-  const e = ENCOUNTER;
+  const e = STATE.encounter;
   if (e?.isBoss) {
     // EXE @ 0x505A
-    println('^4Ты сдох. Ректор тебя замочил. Ты так и не доказал свою крутизну.', 0xC);
+    println(`^4Тебя замочил ${e.name}. Ты так и не доказал свою крутизну.`, 0xC);
     println('^1Тебе повезло знакомые пацаны отвезли тебя в больницу.', 0xA);
-    bossCooldown = 4;  // breather — не давать боссу re-ambush'ить сразу же
+    println('^7Пока он тебя не ищет, подкачайся (trn). Одна подмога драку не вытянет.', 0x7);
+    STATE.bossCooldown = 4;  // breather — не давать боссу re-ambush'ить сразу же
   } else if (e?.isMent) {
     println('^4Менты тебя приняли. Ночь в обезьяннике, потом отпустили.', 0xC);
-    mentHeat = 0;  // отсиделся — шухер улёгся
+    STATE.mentHeat = 0;  // отсиделся — шухер улёгся
   } else {
     println('^4Тебя запинали в хлам. Очнулся у мусорки.', 0xC);
   }
   // Кожанка — «защита от случайностей»: цепляешь меньше при провале (EXE @ 0xa59a).
-  const lossFrac = Math.max(0.2, 0.5 - 0.05 * jacketArmor());
-  const lost = Math.floor(STATE.money * lossFrac);
+  const lossFrac = Math.max(0.15, 0.35 - 0.05 * jacketArmor());
+  // Spare enough cash for treatment. The first walk back is safe.
+  const lost = Math.floor(Math.max(0, STATE.money - scaledPrice(10)) * lossFrac);
   if (lost > 0) {
     STATE.money = Math.max(0, STATE.money - lost);
     println(`^4Лишился ${lost}р.${STATE.jacket ? ' (кожанка спасла часть бабла)' : ''}`, 0xC);
   }
-  STATE.hp = Math.max(1, Math.floor(STATE.max_hp * 0.2));
-  ENCOUNTER = null;
+  STATE.hp = Math.ceil(STATE.max_hp * 0.6);
+  STATE.recovering = true;
+  println('^7Тебя подлатали. На следующей прогулке (w) драки не будет.', 0x7);
+  STATE.encounter = null;
   persistState(STATE);
 }
 
@@ -1007,6 +1060,10 @@ function handleMarketPurchase(idx) {
   if (idx === 0) { mode = 'cmd'; println('^7Ушёл с рынка.', 0x7); return; }
   const item = inStock(MARKET_ITEMS)[idx - 1];
   if (!item) { println('^CНет такого.', 0xC); return; }
+  if (STATE.broken_jaw) {
+    println('^4Со сломанной челюстью не поесть и не выпить. Сначала к врачу (rep, r).', 0xC);
+    return;
+  }
   const cost = scaledPrice(item.price);
   if (STATE.money < cost) { println(`^CДенег нет: нужно ${cost}р, есть ${STATE.money}р.`, 0xC); return; }
   STATE.money -= cost;
@@ -1021,6 +1078,10 @@ function handleDealerPurchase(idx) {
   if (idx === 0) { mode = 'cmd'; println('^7Ушёл от барыг.', 0x7); return; }
   const item = inStock(DEALER_ITEMS)[idx - 1];
   if (!item) { println('^CНет такого.', 0xC); return; }
+  if (item.jaw && STATE.jaw_guard) {
+    println('^6Зубная защита у тебя уже есть. Две сразу не наденешь.', 0x6);
+    return;
+  }
   const cost = dealerPrice(item.price);
   if (STATE.money < cost) { println(`^CНадо ${cost}р, есть ${STATE.money}р.`, 0xC); return; }
   const disc = STATE.klass === 'vor' ? ' ^B(по знакомству)' : '';
@@ -1029,6 +1090,7 @@ function handleDealerPurchase(idx) {
   if (item.gun) {
     if (STATE.has_gun) { println('^6Ствол у тебя уже есть. Бери патроны.', 0x6); return; }
     STATE.money -= cost; STATE.has_gun = true; STATE.ammo += 3;
+    STATE.chamberChecked = false;
     println(`^1Купил ${item.name}. Теперь есть ствол — стреляй командой ^6f^1. Патронов: ${STATE.ammo}. -${cost}р.${disc}`, 0xA);
     println(`^7Деньги: ${STATE.money}р`, 0x7);
     return;
@@ -1036,6 +1098,7 @@ function handleDealerPurchase(idx) {
   if (item.ammo !== undefined) {
     if (!STATE.has_gun) { println('^6Сначала купи ствол — патроны без него ни к чему.', 0x6); return; }
     STATE.money -= cost; STATE.ammo += item.ammo;
+    STATE.chamberChecked = false;
     println(`^1Купил ${item.name}. Патронов: ${STATE.ammo}. -${cost}р.${disc}`, 0xA);
     println(`^7Деньги: ${STATE.money}р`, 0x7);
     return;
@@ -1050,6 +1113,7 @@ function handleDealerPurchase(idx) {
   if (item.phone) {
     if (STATE.has_phone) { println('^6Мобила у тебя уже есть.', 0x6); return; }
     STATE.money -= cost; STATE.has_phone = true;
+    STATE.phoneFresh = !STATE.phoneReturned;
     println(`^1Купил ${item.name}. Подмога (^6v^1) теперь прибегает быстрее. -${cost}р.${disc}`, 0xA);
     println(`^7Деньги: ${STATE.money}р`, 0x7);
     return;
@@ -1110,7 +1174,7 @@ function handleDealerPurchase(idx) {
   // Armor / gear
   if (item.armor !== undefined && item.dmg === undefined) {
     STATE.money -= cost;
-    STATE.armor += item.armor;
+    STATE.armor = item.armor;
     if (item.jaw) STATE.jaw_guard = true;
     println(`^1Купил ${item.name}. Броня теперь ${STATE.armor}. -${cost}р.${disc}`, 0xA);
   }
@@ -1120,7 +1184,7 @@ function handleDealerPurchase(idx) {
       stashOldWeapon();
       STATE.money -= cost;
       STATE.weapon_name = item.name; STATE.weapon_dmg = item.dmg;
-      STATE.armor += item.armor;
+      STATE.armor = item.armor;
       if (item.jaw) STATE.jaw_guard = true;
       println(`^1Купил ${item.name}. -${cost}р.${disc}`, 0xA);
     } else {
@@ -1180,13 +1244,21 @@ function handleSell(idx) {
 // ── Притон (the gopnik den — EXE @ 0x9F0A) ─────────────────────────────────────
 // An in-place sub-REPL. Sub-commands raise/spend понтовость (street-cred),
 // which gates calling backup (`v`) and entering the club (`kl`).
+// Heat belongs to the district. Reopening the menu doesn't make a job safer.
+const DEN_LIMIT = 3;
+function theftChance() {
+  const skill = Math.floor(STATE.luck / 2) + (STATE.klass === 'vor' ? 3 : 0);
+  return Math.min(9, 6 + skill) - 2 * STATE.denThefts;
+}
+
 function denMenu() {
   println('^EВ притоне можно:', 0xE);
   println('  ^6p ^7 - угостить пацанов пивом (+понт, 5р)', 0x7);
-  println('  ^6r ^7 - занять денег на пиво (−2 понт)', 0x7);
-  println('  ^6hp^7 - подлечиться у пацанов', 0x7);
+  println(STATE.denBorrowed ? '  ^8r - уже занимал, приходи после победы' : '  ^6r ^7 - занять денег на пиво (−2 понта, раз до следующей победы)', 0x7);
+  println(STATE.denHealed ? '  ^8hp - уже лечили, приходи после победы' : '  ^6hp^7 - подлечиться (+6 HP, раз до следующей победы)', 0x7);
   println('  ^6a ^7 - разузнать, где что в районе', 0x7);
-  println('  ^6d ^7 - пойти на дело (воровать деньги)', 0x7);
+  println(STATE.denThefts >= DEN_LIMIT ? '  ^8d - шухер! Приходи после победы' :
+    `  ^6d ^7 - пойти на дело (шанс ${theftChance() * 10}%, шухер спадёт после победы)`, 0x7);
   println('  ^6s ^7 - спросить про свою понтовость', 0x7);
   println(`  ^7Понтовость: ${STATE.pont}/${pontMax()}    [0] свалить`, 0x7);
 }
@@ -1195,11 +1267,13 @@ function handleDen(raw) {
   const cmd = raw.trim().toLowerCase();
   if (!cmd) return;
   if (cmd === '0' || cmd === 'e' || cmd === 'exit') {
-    mode = 'cmd'; denThefts = 0; println('^7Свалил из притона.', 0x7); return;
+    mode = 'cmd'; println('^7Свалил из притона.', 0x7); return;
   }
   switch (cmd) {
     case 'p': {  // угостить пацанов пивом
-      if (STATE.money >= 5) {
+      if (STATE.pont >= pontMax()) {
+        println('^6Ты и так в полном понте — некуда расти.', 0x6);
+      } else if (STATE.money >= 5) {
         STATE.money -= 5;
         // Diminishing street-cred: a round of beer buys less the more понта ты
         // уже наел, so maxing out is a real grind, not 2-3 rounds (was a flat
@@ -1210,11 +1284,7 @@ function handleDen(raw) {
         const before = STATE.pont;
         STATE.pont = Math.min(pontMax(), STATE.pont + gain);
         const realGain = STATE.pont - before;
-        if (realGain > 0) {
-          println(`^2Ты угостил пацанов пивом. Понтовость улутшилась на ${realGain}.`, 0xA);
-        } else {
-          println('^6Ты и так в полном понте — некуда расти.', 0x6);
-        }
+        println(`^2Ты угостил пацанов пивом. Понтовость улучшилась на ${realGain}.`, 0xA);
         println(`^7Понтовость: ${STATE.pont}/${pontMax()}   Деньги: ${STATE.money}р`, 0x7);
       } else {
         println('^6А нет у тебя пива.', 0x6);
@@ -1222,7 +1292,10 @@ function handleDen(raw) {
       break;
     }
     case 'r': {  // занять денег на пиво
-      if (STATE.pont >= pontGateBorrow()) {
+      if (STATE.denBorrowed) {
+        println('^6Уже занимал. Сначала выиграй драку.', 0x6);
+      } else if (STATE.pont >= pontGateBorrow()) {
+        STATE.denBorrowed = true;
         const got = 2 + roll(3);
         STATE.money += got;
         STATE.pont -= 2;
@@ -1234,7 +1307,10 @@ function handleDen(raw) {
       break;
     }
     case 'hp':  // подлечиться у пацанов
-      if (STATE.hp < STATE.max_hp) {
+      if (STATE.denHealed) {
+        println('^6Мы тебя уже лечили. Выиграй драку и заходи снова.', 0x6);
+      } else if (STATE.hp < STATE.max_hp) {
+        STATE.denHealed = true;
         STATE.hp = Math.min(STATE.max_hp, STATE.hp + 6);
         println(`^2Пацаны налили, ты передохнул. HP: ${STATE.hp}/${STATE.max_hp}`, 0xA);
       } else {
@@ -1252,23 +1328,26 @@ function handleDen(raw) {
       break;
     }
     case 'd': {  // пойти на дело — воровать (EXE @ 0x9FF0 / 0x3754 «менты накроют»)
+      if (STATE.denThefts >= DEN_LIMIT) {
+        println('^4Слишком много шума. Выиграй драку, пока всё уляжется.', 0xC);
+        break;
+      }
       println('^2Ты пришел воровать деньги...', 0xA);
-      const slick = roll(10) + (STATE.klass === 'vor' ? 3 : 0) + Math.floor(STATE.luck / 2);
-      const heat = denThefts * 2;
-      if (heat > 0) println(`^6После прошлых дел шухер выше: риск +${heat}.`, 0x6);
-      if (slick < 4 + heat) {
+      if (roll(10) >= theftChance()) {
         println('^4Шухер менты! Пора валить!', 0xC);
-        const lost = Math.min(STATE.money, 3 + roll(5) + denThefts * 3);
+        const lost = Math.min(STATE.money, 3 + roll(5) + STATE.denThefts * 3);
         STATE.money -= lost;
         STATE.pont = Math.max(0, STATE.pont - 1);
         println(`^4Менты тебя тряхнули. −${lost}р, понтовость −1.`, 0xC);
       } else {
         const got = 5 + roll(10) + (STATE.klass === 'vor' ? roll(6) : 0);
         STATE.money += got;
-        denThefts += 1;
         println('^2Ты смылся от ментов.', 0xA);
         println(`^2Ты наваровал денег: +${got}р. Деньги: ${STATE.money}р`, 0xA);
       }
+      STATE.denThefts++;
+      println(STATE.denThefts >= DEN_LIMIT ? '^6Заляг на дно до следующей победы.' :
+        `^6Шанс следующего дела: ${theftChance() * 10}%. Победа в драке снизит риск.`, 0x6);
       break;
     }
     case 's':  // спросить про понтовость
@@ -1276,6 +1355,8 @@ function handleDen(raw) {
       // Подмога (`v`) включается только с pontGateBackup() (см. кейс 'v').
       if (STATE.pont >= pontGateBackup()) {
         println('^7Да если чё мы за тебя впрягёмся.', 0x7);
+        if (STATE.has_phone && !STATE.redialUsed)
+          println('^8Слышь, на полном понте эта мобила и до соседнего двора добивает.', 0x8);
       } else {
         println('^6Да кто за такого мутного впрягаться будет? Поднимай понт.', 0x6);
       }
@@ -1310,6 +1391,13 @@ function handleKl(raw) {
   const tricksCost = scaledPrice(22);
   const cap        = curDistrict().trainCap;
 
+  if (cmd === 'sv' && parts.length === 1 && STATE.cardTricks && STATE.deck === 'unread') {
+    STATE.deck = 'marked';
+    println('^7На рубашке пикового туза ногтем крестик нацарапан.', 0x7);
+    persistState(STATE);
+    return;
+  }
+
   switch (cmd) {
     case 't': {  // дискотека — Ловкость +1 (verbatim [1088])
       if (STATE.money < discoCost) { println(`^4Не хватает денег — надо ${discoCost}р.`, 0xC); break; }
@@ -1325,6 +1413,7 @@ function handleKl(raw) {
       if (STATE.luck >= cap.luck)   { println('^6Местные жулики уже ничему тебя не научат.', 0x6); break; }
       STATE.money -= tricksCost;
       STATE.luck += 1;
+      STATE.cardTricks = true;
       println('^2Ты прокачиваешь удачу.', 0xA);  // verbatim [1089]
       println(`^2Удача +1. Теперь ${STATE.luck}. Деньги: ${STATE.money}р`, 0xA);
       break;
@@ -1339,7 +1428,11 @@ function handleKl(raw) {
       STATE.money -= stake;
       println(`^7Ты поставил ${stake} рублей.`, 0x7);  // verbatim [1083]
       const r = roll(100);
-      const winChance = 50 + STATE.luck * 2;  // luck nudges odds up to +36%
+      let winChance = 50 + STATE.luck * 2;
+      if (STATE.deck === 'marked') {
+        winChance = Math.max(95, winChance);
+        STATE.deck = 'spent';
+      }
       if (r < 3) {
         // Редкий исход — мухлёж (verbatim [1086])
         const won = stake * 2;
@@ -1377,7 +1470,7 @@ function handleKl(raw) {
 // run from the Ректор («Бейся до конца трусливый урод!») nor on a broken leg
 // («Ты не можешь убежать на сломаной ноге»).
 function fleeCombat() {
-  const e = ENCOUNTER;
+  const e = STATE.encounter;
   if (e.isFinal) {                       // Ректор не отпускает (verbatim @ 0x4ca0)
     println('^4Ректор: Кудa? Стоять! Бейся до конца трусливый урод!', 0xC);
     return;
@@ -1390,7 +1483,8 @@ function fleeCombat() {
     println('^4Ты не можешь убежать на сломаной ноге.', 0xC);
     return;
   }
-  println('^4Враг: Трусливый засранец!', 0xC);   // verbatim @ 0x4cd6
+  if (e.freshJaw) println('^7Враг: М-м-мф!..', 0x7);
+  else println('^4Враг: Трусливый засранец!', 0xC);   // verbatim @ 0x4cd6
   // −1 к случайному стату (зеркало castBlessing; verbatim строки таблицы EXE).
   const penalties = [
     { line: '^4Сила -1',      stat: 'str' },
@@ -1403,12 +1497,18 @@ function fleeCombat() {
   STATE.max_hp = calcMaxHp(STATE);
   STATE.hp = Math.min(STATE.hp, STATE.max_hp);
   println(p.line, 0xC);
-  if (STATE.pont > 0) {
+  if (e.freshJaw && STATE.pont > 0) {
+    println('^7А кому он теперь расскажет, что ты сбежал?', 0x7);
+  } else if (STATE.pont > 0) {
     STATE.pont = 0;                      // позорный побег обнуляет понтовость
     println('^4Такого конявого непустят в местный притон!', 0xC);  // verbatim @ 0x4ccf
   }
-  ENCOUNTER = null;
+  STATE.encounter = null;
   println('^6Ты позорно свалил с драки.', 0x6);
+  if (STATE.hp <= STATE.max_hp / 4) {
+    STATE.recovering = true;
+    println('^7Еле унёс ноги. На следующей прогулке (w) успеешь отдышаться.', 0x7);
+  }
   persistState(STATE);
 }
 
@@ -1573,10 +1673,43 @@ function handleVet(raw) {
 }
 
 // ── Command handler ───────────────────────────────────────────────────────────
+const BLOCKED_IN_FIGHT = new Set([...LOCATION_KEYS, 'wes', 'x', 'load', 'import', 'cp']);
+const SESSION_COMMANDS = new Set(['save', 'load', 'export', 'bug', 'e', 'exit']);
+
+function useConsumable(price, label) {
+  if (STATE.broken_jaw) {
+    println('^4Со сломанной челюстью не выйдет. Сходи к врачу (rep, r).', 0xC);
+    return false;
+  }
+  if (STATE.encounter?.itemUsed) {
+    println('^6В драке можно отвлечься на пиво или косяк только раз.', 0x6);
+    return false;
+  }
+  if (!spendForUse(scaledPrice(price), label)) return false;
+  if (STATE.encounter) STATE.encounter.itemUsed = true;
+  return true;
+}
+
+function drink(price, hp, rounds, label) {
+  if (!useConsumable(price, label)) return;
+  STATE.hp = Math.min(STATE.hp + hp, STATE.max_hp);
+  STATE.drunk = Math.min(STATE.drunk + rounds, 10);
+  println(`^A−${scaledPrice(price)}р. HP: ${STATE.hp}/${STATE.max_hp}. Хмель: +2 к урону, −5% точности. Осталось атак: ${STATE.drunk}.`, 0xA);
+}
+
 function runCommand(cmd) {
   cmd = cmd.trim().toLowerCase();
   if (!cmd) return null;
   println(`\\> ${cmd}`, 0xF);
+  if (STATE.encounter && BLOCKED_IN_FIGHT.has(cmd)) {
+    println('^CСначала закончи драку. k — удар, v — подмога, f — выстрел, run — побег.', 0xC);
+    return null;
+  }
+  const freshPhone = STATE.phoneFresh;
+  if (!SESSION_COMMANDS.has(cmd)) {
+    STATE.phoneFresh = false;
+    if (STATE.encounter?.freshJaw && cmd !== 'run' && cmd !== 'sv') STATE.encounter.freshJaw = false;
+  }
 
   switch (cmd) {
     case 'help':
@@ -1594,7 +1727,7 @@ function runCommand(cmd) {
       const street = DISTRICT_STREET[STATE.district] || DISTRICT_STREET[0];
       println(`^6${street.openers[roll(street.openers.length)]}`, 0x6);
 
-      if (ENCOUNTER) { println('^4Ты уже нашел мудака. Разберись сначала с ним!', 0xC); break; }
+      if (STATE.encounter) { println('^4Ты уже нашел мудака. Разберись сначала с ним!', 0xC); break; }
 
       // Отморозок — самолечение царапин (EXE @ 0x7FEB).
       if (STATE.klass === 'otmorozok' && STATE.hp < STATE.max_hp) {
@@ -1627,28 +1760,41 @@ function runCommand(cmd) {
         println(`^1Ты ловко обчистил чей-то карман: +${loot}р.`, 0xA);
       }
 
+      if (STATE.recovering) {
+        STATE.recovering = false;
+        STATE.hp = Math.max(STATE.hp, Math.ceil(STATE.max_hp * 0.8));
+        println(`^2Отдышался. HP: ${STATE.hp}/${STATE.max_hp}. Сегодня никто не лезет.`, 0xA);
+        if (!isFound('rep')) {
+          STATE.found.rep = true;
+          println(`^2${LOCATIONS.rep.found}`, 0xA);
+        } else discoverOne();
+        break;
+      }
       // Stumble onto an undiscovered location (~45%/wander, EXE @ 0x9D85).
       if (roll(100) < 45) discoverOne();
 
       const dist = curDistrict();
       const rawPlayerLevel = Math.max(1, 1 + Math.floor(STATE.exp / 20));
-      const enemyLevelCap = [8, 14, 22][STATE.district] || 22;
-      const normalEnemyLevel = Math.min(rawPlayerLevel, enemyLevelCap);
+      // Each spawn still adds its district bonus. Ease into the new area
+      // while services are hidden, and cap special encounters as well.
+      const enemyLevelCap = [5, 10, 15][STATE.district];
+      const enemyLevel = Math.min(rawPlayerLevel, enemyLevelCap,
+        [2, 5, 9][STATE.district] + STATE.district_kills);
 
       // Менты, привлечённые стрельбой (EXE @ 0x5747). Очки дают уйти от них.
-      if (mentHeat > 0) {
-        if (roll(10) < Math.min(7, mentHeat)) {
-          mentHeat = Math.max(0, mentHeat - 2);
+      if (STATE.mentHeat > 0) {
+        if (roll(10) < Math.min(7, STATE.mentHeat)) {
+          STATE.mentHeat = Math.max(0, STATE.mentHeat - 2);
           if (STATE.shades) {
             println('^2Ты надел затемнённые очки — менты тебя не приметили.', 0xA);
           } else {
-            ENCOUNTER = spawnMent(rawPlayerLevel, dist.enemyBonus);
+            STATE.encounter = spawnMent(enemyLevel, dist.enemyBonus);
             println('^4Из-за угла нарисовались менты! «Стоять, гопота!»', 0xC);
             println('^7Напиши ^6sv^7 чтобы приглядеться, ^6k^7 чтобы гасить.', 0x7);
             break;
           }
         } else {
-          mentHeat = Math.max(0, mentHeat - 1);  // шухер постепенно улёгся
+          STATE.mentHeat = Math.max(0, STATE.mentHeat - 1);  // шухер постепенно улёгся
         }
       }
 
@@ -1660,59 +1806,55 @@ function runCommand(cmd) {
       const maniacOdds = [40, 20, 12][STATE.district] ?? 12;   // d0 ~2.5% · d1 5% · d2 ~8%
       const maniacReady = STATE.district > 0 || STATE.district_kills >= 3;  // не лезет к свежему уровню
       if (maniacReady && roll(maniacOdds) === 0) {
-        ENCOUNTER = spawnManiac(rawPlayerLevel, dist.enemyBonus);
+        STATE.encounter = spawnManiac(enemyLevel, dist.enemyBonus);
         for (const line of MANIAC_INTRO) println(`^4${line}`, 0xC);
         println('^7Напиши ^6sv^7 приглядеться, ^6k^7 гасить (а лучше ^6f^7 из ствола), ^6run^7 свалить.', 0x7);
         break;
       }
 
-      // District boss — a *recurring opportunity* once you've cleared 5 locals
-      // here, never a hard lock (EXE FUN_1000_3d11: the район boss becomes an
-      // ongoing chance past a kill threshold, not a forced wander). Two fairness
-      // guards on top (player feedback — got re-ambushed at 20% HP with no way to
-      // flee a boss):
-      //   • bossCooldown — a few-wander breather after the boss downs you, so you
-      //     can heal/regroup instead of being re-jumped the very next `w`.
-      //   • HP gate — the boss won't jump you while you're badly hurt; it "waits"
-      //     and you're told to patch up first. You still can't flee mid-fight, so
-      //     engaging it must be on your terms.
-      // Ramp softened from 40%+15%/kill(cap90) to 35%+8%/kill(cap70): reliably
-      // findable for progression, but no longer near-guaranteed every wander.
-      if (bossCooldown > 0) bossCooldown -= 1;
+      // Recurring opportunity after 5/6/7 wins (FUN_1000_3d11). Give the
+      // player time to regroup after a loss before another mandatory fight.
+      if (STATE.bossCooldown > 0) STATE.bossCooldown -= 1;
       const bossPct = Math.min(70, 35 + 8 * (STATE.district_kills - bossKillGate()));
-      if (!STATE.rector_done && STATE.district_kills >= bossKillGate() && bossCooldown === 0
+      if (!STATE.rector_done && STATE.district_kills >= bossKillGate() && STATE.bossCooldown === 0
           && roll(100) < bossPct) {
-        if (STATE.hp < STATE.max_hp * 0.5) {
+        if (STATE.hp < STATE.max_hp * (STATE.district === 0 ? 0.65 : 0.5)) {
           println('^6Ты приметил главного отморозка района — но лезть к нему в таком состоянии гиблое дело.', 0x6);
           println('^7Подлечись (^6rep^7 / больница, пиво ^6h^7) и возвращайся — никуда он не денется.', 0x7);
           persistState(STATE);
           break;
         }
-        ENCOUNTER = dist.boss();
-        // EXE @ 0x464A — boss intro lines are district-specific.
-        for (const line of ENCOUNTER.intro) println(`^4${line}`, 0xC);
+        STATE.encounter = dist.boss();
+        if (STATE.district === 0 && !STATE.metNamesake && String(STATE.nick).trim().toLowerCase() === 'ректор') {
+          STATE.metNamesake = true;
+          STATE.encounter.hesitates = true;
+          println('^4Ректор: Ты кто такой?!', 0xC);
+          println('^7Ты: Ректор.', 0x7);
+        } else {
+          for (const line of STATE.encounter.intro) println(`^4${line}`, 0xC);
+        }
         println('^7Напиши ^6sv^7 чтобы приглядеться, ^6k^7 чтобы гасить.', 0x7);
         break;
       }
 
       // Рушель Блаво (маг, EXE @ 0x8CBA) и храм божий (EXE @ 0x9000) — платное и
       // бесплатное благословление. Обе встречи редкие и не выпадают подряд:
-      // после любой из них держим паузу blessCooldown шатаний, иначе на старте
+      // после любой из них держим паузу STATE.blessCooldown шатаний, иначе на старте
       // маг лезет почти каждую минуту.
-      if (blessCooldown > 0) {
-        blessCooldown -= 1;
+      if (STATE.blessCooldown > 0) {
+        STATE.blessCooldown -= 1;
       } else if (roll(20) === 0) {        // маг ~5% (когда не на кулдауне)
-        blessCooldown = 8; offerMagic(); break;
+        STATE.blessCooldown = 8; offerMagic(); break;
       } else if (roll(18) === 0) {        // храм ещё реже
-        blessCooldown = 8; templeVisit(); break;
+        STATE.blessCooldown = 8; templeVisit(); break;
       }
 
       // Normal enemy ~60%, scaled by the current district. Зоновская наколка
       // halves the наезд rate (EXE @ 0xab24) — but never affects менты/боссов.
       const spawnChance = STATE.nakolka ? 3 : 6;
       if (roll(10) < spawnChance) {
-        ENCOUNTER = spawnEnemy(normalEnemyLevel, dist.enemyBonus);
-        println(`^4Ты встретил: ${ENCOUNTER.name} (уровень ${ENCOUNTER.level}).`, 0xC);
+        STATE.encounter = spawnEnemy(enemyLevel, dist.enemyBonus);
+        println(`^4Ты встретил: ${STATE.encounter.name} (уровень ${STATE.encounter.level}).`, 0xC);
         const left = Math.max(0, bossKillGate() - STATE.district_kills);
         if (left > 0) println(`^6До главного отморозка ${dist.name}: отпинай ещё ${left}.`, 0x6);
         println('^7Напиши ^6sv^7 приглядеться, ^6k^7 гасить, ^6run^7 свалить (западло).', 0x7);
@@ -1735,15 +1877,15 @@ function runCommand(cmd) {
     }
 
     case 'sv':
-      if (!ENCOUNTER) { println('^6Чё машешь копытами? Ищи мудака.', 0x6); break; }
+      if (!STATE.encounter) { println('^6Чё машешь копытами? Ищи мудака.', 0x6); break; }
       {
-        const e = ENCOUNTER;
-        const eAcc = pctHit(e.dex);
+        const e = STATE.encounter;
+        const eAcc = pctHit(e);
         const eMin = Math.max(1, Math.floor(e.str / 2));
         println(`^F${e.name}${e.isBoss ? ' — БОСС' : ''} (уровень ${e.level})`, 0xF);
         println(`^2Здоровье ${e.hp}/${e.max_hp}`, 0xA);
-        println(`^2Урон ${eMin}-${e.str}    Точность ${eAcc}%${canFlurry(e.dex) && !e.broken_leg ? '  (серия ударов!)' : ''}`, 0xA);
-        println(`^2Крит ${(e.luck || 0) * 3}%${e.armor ? `    Броня ${e.armor}` : ''}`, 0xA);
+        println(`^2Урон ${eMin}-${Math.max(1, e.str)}    Точность ${eAcc}%${canFlurry(e) ? '  (серия ударов!)' : ''}`, 0xA);
+        println(`^2Крит ${critChance(e)}%${e.armor ? `    Броня ${e.armor}` : ''}`, 0xA);
         // Сломанные кости врага (EXE FUN_1000_1348 «Сломана челюсть / Сломана нога»).
         if (e.broken_jaw) println('^4Сломана челюсть', 0xC);
         if (e.broken_leg) println('^4Сломана нога', 0xC);
@@ -1751,22 +1893,26 @@ function runCommand(cmd) {
       break;
 
     case 'k':
-      if (!ENCOUNTER) { println('^6Чё машешь копытами? Ищи мудака которого будешь пинать!', 0x6); break; }
+      if (!STATE.encounter) { println('^6Чё машешь копытами? Ищи мудака которого будешь пинать!', 0x6); break; }
       fightRound();
       break;
 
     case 'f':
       // Ranged самопал (EXE @ 0x6023). Только в бандитских районах — иначе
       // «менты накроют» (EXE @ 0x3754).
-      if (!ENCOUNTER) { println('^6Не в кого стрелять.', 0x6); break; }
+      if (!STATE.encounter) { println('^6Не в кого стрелять.', 0x6); break; }
       if (!STATE.has_gun) { println('^6У тебя нет ствола. Спроси у барыг (^6bmar^6).', 0x6); break; }
       if (!curDistrict().gunZone) { println('^4Нельзя тут стрелять! Менты накроют!', 0xC); break; }
-      if (STATE.ammo <= 0) { println('^4Патроны кончились. Купи у барыг (^6bmar^4).', 0xC); break; }
       gunFire();
       break;
 
-    case 'v':
-      if (!ENCOUNTER) { println('^7Подкрепление не нужно — тут никого нет.', 0x7); break; }
+    case 'v': {
+      const e = STATE.encounter;
+      if (!e) { println('^7Подкрепление не нужно — тут никого нет.', 0x7); break; }
+      // Port secret: a call at full понт can leave a second crew on the line.
+      // Only spend the district's chance if the player actually calls again.
+      const redial = e.lineOpen && STATE.has_phone && !STATE.redialUsed;
+      if (e.backupUsed && !redial) { println('^6Уже звал пацанов. Дальше сам!', 0x6); break; }
       // Backup is gated by понтовость (EXE @ 0x35E0): no cred → nobody shows up.
       if (STATE.pont < pontGateBackup()) {
         println('^4Ни кто не хочет за тебя впрягаться.', 0xC);
@@ -1774,24 +1920,37 @@ function runCommand(cmd) {
         break;
       }
       const backupPont = STATE.pont;
+      e.backupUsed = true;
       STATE.pont = Math.max(0, STATE.pont - 1);  // calling in a favour spends cred
       // Краденый мобильник — подмога приходит быстрее/надёжнее (EXE @ 0xaac7).
-      if (STATE.has_phone) println('^DТы свистнул пацанам по мобиле — летят быстрее.', 0xD);
+      if (redial) {
+        e.lineOpen = false;
+        STATE.redialUsed = true;
+        println('^D«Да мы с соседнего двора! Чё, тоже подойти?»', 0xD);
+        println('^2За углом затопала ещё одна толпа. Ай да мобила!', 0xA);
+      } else if (STATE.has_phone) {
+        println('^DТы свистнул пацанам по мобиле — летят быстрее.', 0xD);
+      }
       if (roll(pontMax()) < Math.min(pontMax(), backupPont + 1 + (STATE.has_phone ? 4 : 0))) {
         println('^2Подошли пацаны - Ща начнется!', 0xA);
         const dmg = 4 + STATE.district * 3 + roll(3 + backupPont) + (STATE.has_phone ? 3 : 0);
-        ENCOUNTER.hp -= dmg;
-        println(`^2Врага отпинали на ${dmg}з. У него осталось ${Math.max(0, ENCOUNTER.hp)}`, 0xA);
-        if (ENCOUNTER.hp <= 0) { enemyDead(); break; }
+        e.hp -= dmg;
+        println(`^2Врага отпинали на ${dmg}з. У него осталось ${Math.max(0, e.hp)}`, 0xA);
+        if (e.hp <= 0) { enemyDead(); break; }
+        if (STATE.has_phone && backupPont === pontMax() && !STATE.redialUsed) {
+          e.lineOpen = true;
+          println('^8Ты вроде отбой нажал, а в трубке чужой голос: «Алё? Алё?!»', 0x8);
+        }
       } else {
         println('^2Твою подмогу отпинали.', 0xA);
         println('^4Подмоге надоело столько парится из-за мало понтового мудака.', 0xC);
       }
       break;
+    }
 
     case 'run':
       // Свалить с драки (EXE @ 0x4ca0). Нельзя от босса/Ректора и на сломаной ноге.
-      if (!ENCOUNTER) { println('^6Не от кого бежать — никого тут нет.', 0x6); break; }
+      if (!STATE.encounter) { println('^6Не от кого бежать — никого тут нет.', 0x6); break; }
       fleeCombat();
       break;
 
@@ -1861,12 +2020,13 @@ function runCommand(cmd) {
 
     case 'girl': {
       if (blockedLocation('girl')) break;
+      const recognized = freshPhone && STATE.has_phone && !STATE.phoneReturned && roll(4) === 0;
       // Phone intro flavor (verbatim [943]) — occasional pre-arrival line
-      if (STATE.has_phone && roll(2) === 0)
+      if (!recognized && STATE.has_phone && roll(2) === 0)
         println('^5Твоя пассия: «Привет, это я. Зайдёшь ко мне сегодня?»', 0xD);
       println('^2Ты пришел к своей подруге.', 0xA);  // verbatim [1055]
       const girlCost = scaledPrice(12);
-      if (STATE.money < girlCost) {
+      if (!recognized && STATE.money < girlCost) {
         println('^6Ну не пойдёшь же как придурок без ничего.', 0x6);  // verbatim [1055]
         break;
       }
@@ -1875,15 +2035,25 @@ function runCommand(cmd) {
         println('^2Она вытащила тебя в клуб и теперь ты знаешь где он находиться.', 0xA);
         STATE.found.kl = true;
       }
-      STATE.money -= girlCost;
-      println(`^6Ты купил ей чё-то, потратив ${girlCost} рублей.`, 0x6);  // verbatim [1055]
-      if (STATE.klass === 'pacan') {
-        // Пацан bonus — Гёлфренд (EXE @ 0x7FB3): полное восстановление.
+      if (recognized) {
+        STATE.has_phone = false;
+        STATE.phoneReturned = true;
+        STATE.luck += 2;
         STATE.hp = STATE.max_hp;
-        println('^2Подруга рада тебе и зацеловала до полного здоровья.', 0xA);
+        println('^5«Ой, это ж моя мобила! Вон и царапина. Ты где её взял?»', 0xD);
+        println('^7Ты: Да так... отбил у одного мудака.', 0x7);
+        println('^7Она забрала трубку и расцеловала тебя. Хорошо, что не спросила, у кого.', 0x7);
       } else {
-        STATE.hp = Math.min(STATE.hp + 8, STATE.max_hp);
-        println('^2Ты расслабился, отдохнул и снова можешь творить свои гоповские дела.', 0xA);  // verbatim [1055]
+        STATE.money -= girlCost;
+        println(`^6Ты купил ей чё-то, потратив ${girlCost} рублей.`, 0x6);  // verbatim [1055]
+        if (STATE.klass === 'pacan') {
+          // Пацан bonus — Гёлфренд (EXE @ 0x7FB3): полное восстановление.
+          STATE.hp = STATE.max_hp;
+          println('^2Подруга рада тебе и зацеловала до полного здоровья.', 0xA);
+        } else {
+          STATE.hp = Math.min(STATE.hp + 8, STATE.max_hp);
+          println('^2Ты расслабился, отдохнул и снова можешь творить свои гоповские дела.', 0xA);  // verbatim [1055]
+        }
       }
       println(`^2HP: ${STATE.hp}/${STATE.max_hp}`, 0xA);
       break;
@@ -1894,7 +2064,6 @@ function runCommand(cmd) {
       const dens = ['общагу №5', 'общагу ВКИ', 'гоповский притон', 'притон отморозков'];
       println(`^6Ты пришел в притон — ${dens[roll(dens.length)]}.`, 0x6);
       if (STATE.klass === 'gopnik') println('^BСвои в доску! В притоне тебе всегда рады.', 0xB);
-      denThefts = 0;
       mode = 'den';
       denMenu();
       break;
@@ -1919,13 +2088,15 @@ function runCommand(cmd) {
       break;
 
     case 's': {
-      const acc    = pctHit(STATE.dex);
-      const dMin   = Math.max(1, Math.floor(STATE.str/2) + STATE.weapon_dmg);
-      const dMax   = STATE.str + STATE.weapon_dmg;
+      const acc    = pctHit(STATE);
+      const dMin   = Math.max(1, Math.floor(STATE.str/2) + damageBonus());
+      const dMax   = STATE.str + damageBonus();
       println(`^7Ты, ${STATE.nick} (${curClass().name}). Уродская рожа смотрит в лужу.`, 0x7);
       println(`^2HP: ${STATE.hp}/${STATE.max_hp}   Сила: ${STATE.str}   Ловкость: ${STATE.dex}`, 0xA);
       println(`^2Живучесть: ${STATE.vitality}   Удача: ${STATE.luck}   Броня: ${effArmor()}${jacketArmor()?` (вкл. кожанку +${jacketArmor()})`:''}`, 0xA);
-      println(`^2Урон: ${dMin}-${dMax}  Точность: ${acc}%${canFlurry(STATE.dex)&&!STATE.broken_leg?' ^B(серия!)':''}  ^2Крит: ${STATE.luck*3}%`, 0xA);
+      println(`^2Урон: ${dMin}-${dMax}  Точность: ${acc}%${canFlurry(STATE)?' ^B(серия!)':''}  ^2Крит: ${critChance(STATE)}%`, 0xA);
+      if (STATE.drunk) println(`^6Хмель: урон +2, точность −5%. Осталось атак: ${STATE.drunk}.`, 0x6);
+      if (STATE.high) println(`^DКайф: точность врага −10%. Осталось ответных атак: ${STATE.high}.`, 0xD);
       if (STATE.broken_jaw || STATE.broken_leg) {
         const bones = [];
         if (STATE.broken_jaw) bones.push('сломана челюсть (нельзя пить/жрать колёса)');
@@ -1954,45 +2125,19 @@ function runCommand(cmd) {
       }
       println(`^BПогоняло: ${STATE.rank || rankForRep(STATE.rep)}  |  Класс: ${curClass().name} (бонус: ${curClass().bonus})`, 0xB);
       if (STATE.junk.length) println(`^CХлам (продай wes/x): ${STATE.junk.map(j=>j.name).join(', ')}`, 0xC);
-      if (ENCOUNTER) println(`^4[Враг: ${ENCOUNTER.name} — HP ${ENCOUNTER.hp}/${ENCOUNTER.max_hp}]`, 0xC);
+      if (STATE.encounter) println(`^4[Враг: ${STATE.encounter.name} — HP ${STATE.encounter.hp}/${STATE.encounter.max_hp}]`, 0xC);
       if (STATE.rector_done) println('^FРектор НГУ повержен. Весь город под тобой!', 0xF);
       break;
     }
 
     case 'kos':
-      {
-      // Сломана челюсть — не схавать колёса (EXE @ 0x6653 / 0x2579).
-      if (STATE.broken_jaw) { println('^4Ты не схавать колёса из-за сломаной челюсти.', 0xC); break; }
-      const cost = scaledPrice(10);
-      if (!spendForUse(cost, 'косяк')) break;
+      if (!useConsumable(10, 'косяк')) break;
       STATE.high = Math.min(STATE.high + 2, 10);
-      println(`^DКосяк. −${cost}р. High: ${STATE.high}. Всё замедлилось.`, 0xD);
-      }
+      println(`^DКосяк. −${scaledPrice(10)}р. Точность врага −10%. Осталось ответных атак: ${STATE.high}.`, 0xD);
       break;
 
-    case 'h':
-      {
-      // Сломана челюсть — пива не выпить (EXE @ 0x29c4 "из-за сломаной челюсти").
-      if (STATE.broken_jaw) { println('^4Ты не можешь пить пиво из-за сломаной челюсти.', 0xC); break; }
-      const cost = scaledPrice(5);
-      if (!spendForUse(cost, 'пиво')) break;
-      STATE.hp = Math.min(STATE.hp + 3, STATE.max_hp);
-      STATE.drunk = Math.min(STATE.drunk + 1, 10);
-      println(`^AПиво. −${cost}р. HP +3. HP: ${STATE.hp}/${STATE.max_hp}`, 0xA);
-      }
-      break;
-
-    case 'mh':
-      {
-      // Сломана челюсть — не набухаться (EXE @ 0x29c4).
-      if (STATE.broken_jaw) { println('^4Ты не можешь пить пиво из-за сломаной челюсти.', 0xC); break; }
-      const cost = scaledPrice(20);
-      if (!spendForUse(cost, 'бухло')) break;
-      STATE.drunk = Math.min(STATE.drunk + 5, 10);
-      STATE.hp = Math.min(STATE.hp + 2, STATE.max_hp);
-      println(`^DНабухался до чёртиков. −${cost}р. Не помнишь как тут оказался.`, 0xD);
-      }
-      break;
+    case 'h':  drink(5, 3, 1, 'пиво'); break;
+    case 'mh': drink(20, 8, 5, 'бухло'); break;
 
     case 'name':
       println('^ESменить погоняло. Введи новое и нажми Enter.', 0xE);
@@ -2014,6 +2159,7 @@ function runCommand(cmd) {
       // File picker is async; apply the result on resolve and re-persist.
       pickSaveFile()
         .then(text => {
+          if (STATE.encounter) throw new Error('сначала закончи драку.');
           const incoming = importSave(text);                 // throws on bad file
           Object.assign(STATE, migrateState(incoming, true)); // same path as load
           resetTransientState();
@@ -2078,9 +2224,13 @@ export const play = {
       arrivalPending = false;
       for (const line of dist.arrival) println(`^1${line}`, 0xB);
       println(`^E* новый район: ${dist.name} *`, 0xE);
+      println('^2В дороге отлежался. Здоровье и кости в порядке.', 0xA);
       println('^7Все местные точки придётся искать заново — шатайся (^6w^7).', 0x7);
     } else {
       println(`^E* ${dist.name} — добро пожаловать *`, 0xE);
+    }
+    if (STATE.encounter) {
+      println('^CДрака продолжается. sv — осмотреть врага, k — удар, v — подмога.', 0xC);
     }
     const left = LOCATION_KEYS.filter(k => !isFound(k));
     if (left.length) println(`^6Ещё не разведано мест: ${left.length}. Шатайся (^6w^7), чтобы найти.`, 0x6);
@@ -2100,7 +2250,6 @@ export const play = {
 
       if (k.key === 'Escape') {
         if (mode !== 'cmd') {
-          if (mode === 'den') denThefts = 0;
           mode = 'cmd';
           println('^7Отмена.', 0x7);
           continue;
@@ -2176,8 +2325,8 @@ export const play = {
     writeAt(buf, COLS - 1 - stat.length, 0, stat, 0xE, 1);
 
     // Active encounter row
-    if (ENCOUNTER) {
-      const ei = `[ ${ENCOUNTER.isBoss?'БОСС ':''}${ENCOUNTER.name}  HP ${ENCOUNTER.hp}/${ENCOUNTER.max_hp} ]`;
+    if (STATE.encounter) {
+      const ei = `[ ${STATE.encounter.isBoss?'БОСС ':''}${STATE.encounter.name}  HP ${STATE.encounter.hp}/${STATE.encounter.max_hp} ]`;
       writeAt(buf, 2, 1, ei.slice(0, COLS - 4), 0xC, 0);
     }
 

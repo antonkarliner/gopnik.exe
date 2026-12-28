@@ -1,0 +1,12 @@
+import { session, run, after } from './scout.mjs';
+const play = await session({}); const first = (name, save, cmds, test, max = 60000) => { for (let s = 1; s < max; s++) { const r = run(play, save, s, cmds); if (test(r)) { console.log('\n###', name, 'seed', s); console.log(r.at(-1).slice(0, 25).filter(x => x.trim()).join('\n')); return s; } } console.log(name, 'NOT FOUND'); };
+const all = { pr: true, trn: true, mar: true, bmar: true, rep: true, girl: true, kl: true };
+first('vet', { hp: 6, max_hp: 29, money: 60, found: all }, ['rep', 'h'], r => /гайки подтянем/.test(r[1].join()) && /паяльник/.test(r[1].join()));
+first('girl', { klass: 'pacan', has_phone: true, hp: 9, money: 60, found: all, str: 3, dex: 3, vitality: 3, luck: 3 }, ['girl'], r => /Привет, это я/.test(r[0].join()) && !/это ж моя/.test(r[0].join()));
+first('den', { money: 50, pont: 2, found: all }, ['pr', 'p'], r => /общагу №5/.test(r[0].join()));
+first('club', { money: 80, pont: 9, found: all, dex: 5 }, ['kl', 't'], r => !/Познакомился/.test(r[0].join()));
+first('gym', { money: 40, found: all }, ['trn', '1'], r => true);
+first('dealer', { money: 160, found: all, district: 1, klass: 'gopnik' }, ['bmar'], r => true);
+first('boss', { exp: 160, rep: 5, district_kills: 5, str: 8, dex: 7, vitality: 6, luck: 5, hp: 48, max_hp: 48, money: 50, pont: 12, found: all, blessCooldown: 9 }, ['w'], r => /настоящий ректор/.test(r[0].join()) && /намерениями|пятиэтажек/.test(r[0].join()));
+first('mirror', { rep: 0, exp: 0, money: 20, pont: 0, found: {}, hp: 29, max_hp: 29 }, ['s'], r => true);
+first('mirrorEnd', { rep: 36, exp: 900, money: 777, pont: 20, found: all, district: 2, district_kills: 7, str: 22, dex: 14, vitality: 10, luck: 9, hp: 82, max_hp: 82, jacket: { name: 'Ваще крутая кожанка', armor: 4 }, weapon_name: 'Тесак', weapon_dmg: 9, shades: true, has_phone: true, nakolka: true }, ['s'], r => true);

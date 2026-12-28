@@ -1,0 +1,13 @@
+// Splits the film into chunks and names each one after its content: cameras, text, light and sound-driven data of every
+// frame, plus the code that draws them. Same name = same picture, so an edit re-renders only the chunks it changed.
+import { createHash } from 'node:crypto'; import { readFileSync } from 'node:fs'; import { T, shoot } from './dry.mjs';
+const film = n => readFileSync(new URL(`../film/${n}`, import.meta.url)), art = {};
+const DRAWS = ['engine.js', 'gl.js', 'text.js', 'main.js', 'overlay.js', 'subs.js', 'world.glsl.js', 'crt.glsl.js', 'city.glsl.js', 'pool.glsl.js', 'post.glsl.js', '../../src/render.js', '../../src/font_cp866.js'];
+const flat = v => typeof v === 'number' ? Math.round(v * 1e5) / 1e5 : ArrayBuffer.isView(v) || Array.isArray(v) ? Array.from(v, flat) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, flat(x)])) : v;
+let mods = new Map(); const picture = a => { const k = a.key; if (mods.has(k)) return mods.get(k); const h = createHash('sha1'); for (let i = 0; i < a.cols * a.rows; i += 5) h.update(String(a.mod(i % a.cols, (i / a.cols) | 0, 65, 7, 0))); if (mods.size > 40) mods.clear(); const d = h.digest('hex'); mods.set(k, d); return d; };
+export function plan({ from = 0, to = T.LENGTH, size = 112, salt = '' } = {}) {
+  const base = createHash('sha1').update(salt); for (const f of DRAWS) base.update(film(f)); for (const n of ['stela', 'hydro', 'minds', 'elcovka', 'ob', 'shluz', 'alley']) base.update(readFileSync(new URL(`../art/${n}.json`, import.meta.url))); const b0 = base.digest('hex'), chunks = [];
+  T.CUTS.slice(0, -1).forEach((c, i) => { const z = T.CUTS[i + 1].f, k = Math.max(1, Math.round((z - c.f) / size)); for (let j = 0; j < k; j++) { const a = c.f + Math.round((z - c.f) * j / k), e = c.f + Math.round((z - c.f) * (j + 1) / k); if (e > from && a < to) chunks.push({ shot: c.id, a: Math.max(a, from), z: Math.min(e, to) }); } });
+  for (const c of chunks) { const h = createHash('sha1').update(b0); for (let n = c.a; n < c.z; n++) { const { s, job, seen, labels } = shoot(n); h.update(JSON.stringify([s.id, s.n, job.kind, job.spp, flat(job.base), flat(job.at(0)), flat(job.at(.5)), flat(job.at(1)), flat(job.post), labels])); if (seen.game) h.update(seen.game.cells.map(x => x.ch + x.fg + ',' + x.bg).join('')); if (seen.art) h.update(seen.art.key + picture(seen.art)); if (seen.paint) h.update(seen.paint.key + seen.paint.draw); if (seen.cells) for (const k of ['ch', 'fg', 'bg', 'br']) h.update(seen.cells[k]); } c.id = `${c.shot}_${String(c.a - T.START[c.shot]).padStart(3, '0')}_${h.digest('hex').slice(0, 10)}`; }
+  return chunks;
+}

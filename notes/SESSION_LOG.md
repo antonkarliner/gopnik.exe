@@ -1,3 +1,146 @@
+# Session 45 — PR #1 review and merge
+
+Merged [PR #1](https://github.com/antonkarliner/gopnik.exe/pull/1) into
+GitHub `main` at `a0b7f2a`. Verified the V.P. credit and version 1.02
+against the original binary. The isolated PR tree passed JavaScript syntax
+checks and a Node smoke test for boot, title and Enter into the intro.
+GitHub reported no CI runs.
+
+The local checkout still has uncommitted work through Session 44. When
+integrating the merge locally, keep both Session 40 entries and account
+for the PR's `?v=60` alongside the local `?v=63` changes.
+
+---
+
+# Session 44 — Trailer (`trailer/`)
+
+Added a 102-second trailer rendered entirely from code. No game files changed.
+How it is built and how to re-render it: `trailer/README.md`.
+
+- Everything on screen uses the game's CP866 font and the 16 CGA colours. The
+  80×25 text screen doubles as a tower block, one character cell per window.
+- Gameplay shots are real screens of the port (`?v=63`), recorded key by key by
+  `trailer/capture/capture.mjs` with a virtual clock and seeded `Math.random`.
+  The fight uses seed 170764. Takes start from prepared saves.
+- The archive shots are Wikimedia Commons photos of Akademgorodok, the Ob and
+  the lock, redrawn as characters. Three are CC BY 3.0, so the credit on the end
+  card has to stay. Sources are in `trailer/art/credits.json`.
+- Finished videos go to `trailer/out/`, which is ignored by git.
+- Characters talk in PC-speaker beeps, not imitation Russian. Every line on
+  screen has to pass `node trailer/check.mjs` (whole, level, slow enough).
+- The first 4K renders leaked memory and froze the Mac. The renderer now frees
+  frames as it goes and stops itself at 4 GB per browser.
+
+If the text or layout of a filmed screen changes, run `capture.mjs` again. The
+renderer stops and names any line it can no longer find on screen.
+
+---
+
+# Session 43 — Combat verification (`?v=63`)
+
+All 20 gameplay tests passed, including expanded combat regression coverage.
+All 192 standard seeded replays matched their pre-change results individually.
+
+---
+
+# Session 42 — Verification (`?v=62`)
+
+All 20 gameplay tests passed. The 192 standard seeded runs matched Session
+40's adapted win counts, knockout totals and median winning command counts.
+
+---
+
+# Session 41 — A trick with the stolen phone (`?v=61`)
+
+Keep the old RPG's uneven edges. A player who experiments should occasionally
+get away with something powerful. Preserve the challenge by limiting how often
+it works. Keep save integrity and recovery separate from this kind of tuning.
+
+Added a port-only exception to the usual backup limit. At full понт, calling
+from the stolen mobile leaves a second crew on the line if the opponent
+survives. Another `v` brings them in. Only the second call spends the trick
+for this district. The den's `s` dialogue and a stray voice in the handset
+hint at it. The opportunity and its use survive save/restore. Travel resets it.
+
+All 15 regression tests passed. The four standard 48-run cohorts matched
+Session 40's wins and KO counts. A separate 48-run prepared-player experiment
+prioritized the phone before a gun, topped up понт before bosses and tried
+the second call. It worked 32 times across 27 games and 180 boss encounters.
+
+---
+
+# Session 40 — Autosave, combat and balance replay (`?v=60`)
+
+Compared the working tree with `b6d6574` (`?v=59`). The fixes are web-port
+balance choices. No original EXE or binary save data changed.
+
+## What changed
+
+- Cold-load migration reads the incoming district for the понт cap. The
+  previous version read STATE while initializing STATE, caught the error and
+  offered Continue with a default character. The title now also checks the
+  live character. Legacy saves and checkpoints use the same migration.
+- Active opponents, spent actions, recovery and cooldowns survive save,
+  export, Escape and reload. Combat blocks locations, sales, load, import and
+  checkpoint restores. A fight allows one backup call and one consumable.
+  Only the first gunshot prevents retaliation.
+- The притон gives one heal and one loan per victory. Each theft attempt adds
+  heat, including failures. At three attempts a win is required. Each win
+  removes one heat and district travel clears it. First-job success tops out
+  at 90%. Mouthguards no longer stack, including in old saves. A broken jaw
+  blocks market consumables as well as direct commands.
+- Street levels ramp with local wins, with base caps of 5/10/15 before district
+  bonuses. This includes police and caps маньяк at 6/15/25. Critical chance
+  tops out at 30% for enemies and 54% for players. Alcohol adds 2 damage and
+  costs 5 accuracy points per melee turn. Кайф reduces enemy accuracy by 10
+  points per counterattack. Updated help, tutorial, stat displays and the
+  defeat message for the second boss.
+- The first boss has 42 HP, 10 strength and 5 dexterity. Its 65% health gate
+  and guaranteed gym discovery by the fifth local win allow preparation.
+  Defeat leaves 60% HP and protects a cash reserve. The next walk is safe,
+  brings HP to at least 80% and reveals the clinic if needed. Escaping at
+  quarter health or less also gives this breather. Travel heals wounds and
+  fractures while preserving location rediscovery.
+
+## Verification
+
+`node --test tests/play.test.mjs` passed 13 tests. Three Sol agents verified
+the four cohorts with `tools/replay.mjs`. Each uses all four classes and
+seeds 10001–10012, with a 600-command limit per game including menu actions.
+The benchmark supplies a seeded Math.random and submits normal commands to
+play.update. Identical seeds can diverge once the order of rolls changes.
+Knockouts allow continued play. A win means the final Rector died.
+
+| Strategy (48 each) | Original wins | Same decision rules after fixes | Adapted wins | Median commands per win, original → adapted | Total KOs, original → adapted |
+|---|---:|---:|---:|---:|---:|
+| Melee | 36 | 48 | 48 | 471.5 → 302 | 2,507 → 273 |
+| Prepared | 35 | 47 | 48 | 338 → 282 | 738 → 92 |
+| Opportunist | 46 | 0 | 41 | 444.5 → 310 | 167 → 179 |
+| Backup without gym or bought gear | 48 | 0 | 0 | 350.5 → no wins | 532 → 2,075 |
+
+The original exploit strategies retried blocked services. For the adapted
+runs, the opportunist buys supplies ahead of the boss and the backup player
+tops up понт between fights, then uses melee after one call. The prepared
+player skips spent actions. Melee decisions are identical. In the adapted
+runs the four classes (Пацан, Отморозок, Гопник, Вор) finished 33, 35, 33
+and 36 games respectively out of 48 each.
+
+- In Шлюз, melee losses to маньяк fell from 269 of 269 encounters to 13 of
+  87. The longest melee losing streak fell from 59 to 5. Below-half-HP
+  arrivals fell from 74 of 96 to zero. Prepared first-boss wins rose from
+  47/102 encounters to 48/65.
+- The opportunist made 1,255 mid-fight притон heals before and zero after.
+  Вор thefts succeeded 76/121 times after the fixes, down from 123/123.
+- All 48 untrained backup players reached ОбьГЭС and stalled there. They
+  made 697 attempts against its boss. A separate control adding only gym
+  training cleared that boss 48/48 times across runs and finished 35/48 games.
+  The prepared and melee results come from scripted players with knowledge
+  of the game. Human difficulty still needs playtesting.
+
+See README for the baseline, unchanged-policy, adapted and gym-control commands.
+
+---
+
 # Session 39 — District-boss fairness: HP gate + post-loss cooldown + softer ramp (`?v=57`)
 
 Player feedback (log: Вор, str13/dex3/vit2/luck7, 33 HP, district_kills 8):

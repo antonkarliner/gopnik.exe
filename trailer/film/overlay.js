@@ -1,0 +1,22 @@
+// Text added by the trailer itself: captions, speech and the end card glow like the rest of the picture
+// (they are composited before bloom and grading). English subtitles stay flat on top. Same VGA font.
+import { overlayText } from './text.js';
+import * as T from './timeline.js';
+import { subtitleAt, LABELS_EN } from './subs.js';
+const GREY = [170, 170, 170], WHITE = [255, 255, 255], DARK = [0, 0, 0], YEL = [255, 255, 85], RED = [255, 85, 85], CYAN = [85, 255, 255];
+const fade = (n, a, b, k = 7) => Math.max(0, Math.min(1, (n - a) / k, (b - n) / k));
+export function labelsAt(s) { const n = s.n, L = [];
+  if (s.id === 'city') { const [a, b, c] = T.CITY.lines; if (n >= a) L.push({ s: 'ВЕСЬ РАЙОН —', x: 96, y: 84, k: 6, c: WHITE, a: 1 }); if (n >= b) L.push({ s: '88 656 БАЙТ', x: 96, y: 186, k: 12, c: YEL, a: 1 }); if (n >= c) L.push({ s: 'GOPNIK.EXE, DOS, 2003 ГОД', x: 100, y: 394, k: 5, c: WHITE, a: 1 }); }
+  if (s.id === 'boss' && n < T.BOSS.prompt) { const B = T.BOSS, k = B.say.filter(f => n >= f).length, c = k ? 0 : T.said(T.SPEECH.ask, n); // he speaks on both sides of his own face
+    for (const [t, from, x, row] of [['Мудак!', 0, 132, 0], ['ты тупой', 7, 132, 1], ['дебил,', 16, 132, 2], ['думал', 23, 1368, 0], ['что я', 29, 1368, 1], ['идиот?', 35, 1368, 2]]) if (c > from) L.push({ s: t.slice(0, c - from), x, y: 304 + row * 116, k: 6, c: RED, a: 1 });
+    if (k) L.push({ s: ['Ну', 'Ну та', 'Ну тада'][Math.min(k, 3) - 1], x: 104, y: 412, k: 8, c: RED, a: 1 }); if (k > 3) L.push({ s: ['сдох', 'сдохни!'][k - 4], x: 1348, y: 412, k: 8, c: RED, a: 1 }); }
+  if (s.id === 'nostart') L.push({ s: 'Наши дни.', x: 72, y: 64, k: 4, c: GREY, a: fade(n, 3, 999) });
+  if (s.id === 'gag') { const G = T.GAG, say = (t, f0, per) => t.slice(0, Math.max(0, Math.min(t.length, Math.floor((n - f0) / per) + 1))); if (n >= G.slysh && n < G.netu) L.push({ s: n < G.est ? say('Слышь.', G.slysh, 2.6) : 'Слышь.' + say(' Браузер есть?', G.est, 1.8), full: 'Слышь. Браузер есть?', cx: 1310, y: 578, k: 5, c: RED, a: 1 }); if (n >= G.netu && n < G.off) L.push({ s: say('Нету.', G.netu, 3), full: 'Нету.', cx: 520, y: 612, k: 5, c: WHITE, a: n < G.esli ? 1 : .45 }); if (n >= G.esli && n < G.off) L.push({ s: say('А если найдём?', G.esli, 2.2), full: 'А если найдём?', cx: 1190, y: 578, k: 5, c: RED, a: 1 }); }
+  if (s.id === 'title') { const out = Math.min(1, (448 - n) / 10); if (n >= T.TITLE.tag) L.push({ s: 'DOS-игра 2003 года. Теперь в браузере.', y: 634, k: 3, c: CYAN, a: fade(n, T.TITLE.tag - 1, 999) * out }); if (n >= T.TITLE.url) L.push({ s: 'github.com/antonkarliner/gopnik.exe', y: -178, k: 4, c: WHITE, a: fade(n, T.TITLE.url - 1, 999) * out }); if (n >= T.TITLE.free) L.push({ s: 'Бесплатно. Без регистрации и СМС.', y: -98, k: 3, c: YEL, a: fade(n, T.TITLE.free - 1, 999) * out }); if (n >= T.TITLE.credit) { const a = fade(n, T.TITLE.credit - 1, 999) * out, c = (s, x, y) => L.push({ s, x, y, k: 2, c: GREY, a: a * .88 }); c('Оригинал:', 72, -188); c('V.P.U., 2003', 72, -152); c('Фото (в символах):', -72, -188); c('Obakeneko, Timur Y', -72, -152); c('CC BY 3.0', -72, -116); } }
+  return L; }
+export function overlayFor(E, s, lang) {
+  const u = E.h / 1080, K = n => Math.max(1, Math.round(n * u)), L = labelsAt(s); if (lang === 'en') for (const l of L) l.s = LABELS_EN[l.s] ?? l.s;
+  E.glowText(JSON.stringify(L.map(l => [l.s, Math.round(l.a * 12)])), 1.35, L.length ? (img, W, H) => { for (const l of L) { const k = K(l.k), w = [...(l.full ?? l.s)].length * 8 * k, x = l.cx != null ? Math.round(l.cx * u - w / 2) : l.x == null ? Math.round((W - w) / 2) : l.x < 0 ? W - w + Math.round(l.x * u) : Math.round(l.x * u), y = l.y < 0 ? H + Math.round(l.y * u) : Math.round(l.y * u), a = Math.round(255 * l.a); for (const [dx, dy] of [[1, 1], [2, 1], [-1, 0], [0, -1], [1, 0], [0, 1]]) overlayText(img, W, H, l.s, x + dx * k, y + dy * k, k, DARK, Math.round(a * .62)); overlayText(img, W, H, l.s, x, y, k, l.c, a); } } : null);
+  const sub = lang === 'en' ? subtitleAt(s) : null;
+  E.overlay(sub ? 'en:' + sub : 'none', sub ? (img, W, H) => { const lines = sub.split('\n'), k = K(3); lines.forEach((t, i) => { const w = [...t].length * 8 * k, x = Math.round((W - w) / 2), y = H - Math.round(58 * u) - (lines.length - i) * 17 * k; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (dx || dy) overlayText(img, W, H, t, x + dx * Math.ceil(k / 2), y + dy * Math.ceil(k / 2), k, DARK, 235); overlayText(img, W, H, t, x, y, k, WHITE, 255); }); } : null);
+}

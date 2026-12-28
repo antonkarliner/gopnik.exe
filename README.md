@@ -39,14 +39,22 @@ Examples:
   round of beer in the притон uses diminishing returns, and the club/backup
   thresholds were raised, so cred is earned rather than maxed in a couple of
   clicks.
-- **District-boss encounters** have fairness guards: the boss will not ambush
-  you while you are badly hurt (below half HP), there is a short breather after
-  it defeats you instead of an instant re-fight, and its recurring spawn chance
-  ramps more gently — so progression stays reliable without a death spiral.
+- **District bosses** require 5, 6 and 7 local wins. The first boss waits for
+  65% HP, the others for 50%. Losing a fight gives you a safe walk to recover.
+  Travel restores your health and heals fractures.
+- **Combat** usually allows one call for backup and one consumable per fight. The first
+  gunshot prevents retaliation. Buy supplies and visit locations between fights.
+  The autosave and JSON export include the opponent and spent actions.
+- **Притон** offers one free heal and one loan per victory. Theft attempts
+  raise the risk until you win fights, even if you leave and re-enter.
 - Various shop prices, per-district scaling, and encounter values are port
   approximations rather than exact recoveries.
 - Saves use `localStorage` plus a JSON export/import instead of the original
   `.sav` binary format (which is intentionally not reversed).
+
+The remake should leave room for players to discover tricks. A strange
+combination of items and commands can swing a fight. Keep these discoveries
+rare enough that the rest of the game still rewards preparation.
 
 When in doubt, the code comments distinguish RE-grounded values (with offsets)
 from tuned-for-feel ones, and `notes/SESSION_LOG.md` records the reasoning
@@ -89,6 +97,27 @@ find src -name '*.js' -exec node --check {} \;
 .venv/bin/python tools/disasm.py
 ```
 
+### Balance checks
+
+Run these checks from the repository root with Node 23 or newer. They use
+in-memory saves and the game's command queue. Each strategy runs once per
+class for seeds 10001–10012, ending at final victory or 600 commands.
+
+```bash
+node --test tests/play.test.mjs
+node tools/replay.mjs --baseline
+node tools/replay.mjs --original-policy
+node tools/replay.mjs
+node tools/replay.mjs backup --train-backup
+```
+
+`--baseline` reads the original gameplay module at Git revision `b6d6574`.
+`--original-policy` uses those same player decisions on the current build.
+The default run respects the new limits and moves supplies between fights.
+Add `--details` for individual results, or select `melee`, `prepared`,
+`opportunist` or `backup`. The last example adds gym visits to the backup
+strategy as a separate comparison. See Session 40 in [the log](notes/SESSION_LOG.md).
+
 For original-game comparison, use DOSBox-X:
 
 ```bash
@@ -104,7 +133,7 @@ Set `chcp 866` in DOS before launching if you need correct Cyrillic rendering.
 - `GOPNIK.EXE` is the original reference binary used for reverse engineering.
 - `src/` contains the browser port.
 - `assets/` contains extracted CP866 strings/screens and the VGA font source.
-- `tools/` contains Python reverse-engineering helpers.
+- `tools/` contains Python reverse-engineering helpers and the seeded replay tool.
 - `notes/` contains findings, disassembly dumps, function maps, and session logs.
 - `ghidra_proj/` contains the Ghidra project snapshot.
 

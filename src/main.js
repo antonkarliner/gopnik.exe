@@ -5,15 +5,15 @@
 
 // Version-tag the imports so browsers re-fetch when we edit modules.
 // Bump the version suffix any time you edit a module file.
-import { Renderer, makeBuffer, COLS, ROWS, writeAt, clearBuffer } from './render.js?v=59';
-import { InputQueue, attachInput } from './input.js?v=59';
-import { Rand } from './rng.js?v=59';
-import { title } from './states/title.js?v=59';
-import { menu  } from './states/menu.js?v=59';
-import { intro } from './states/intro.js?v=59';
-import { difficulty } from './states/difficulty.js?v=59';
-import { play } from './states/play.js?v=59';
-import { victory } from './states/victory.js?v=59';
+import { Renderer, makeBuffer, COLS, ROWS, writeAt, clearBuffer } from './render.js?v=63';
+import { InputQueue, attachInput } from './input.js?v=63';
+import { Rand } from './rng.js?v=63';
+import { title } from './states/title.js?v=63';
+import { menu  } from './states/menu.js?v=63';
+import { intro } from './states/intro.js?v=63';
+import { difficulty } from './states/difficulty.js?v=63';
+import { play } from './states/play.js?v=63';
+import { victory } from './states/victory.js?v=63';
 
 const canvas   = document.getElementById('screen');
 const touchpad = document.getElementById('touchpad');

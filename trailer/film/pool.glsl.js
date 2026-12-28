@@ -1,0 +1,23 @@
+// «s — посмотреть в лужу на свою уродскую рожу». Looking straight down at wet asphalt.
+export const POOL_FS = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D; out vec4 o;
+uniform vec2 uRes, uJit, uLens; uniform vec4 uRnd; uniform float uW, uT, uZoom, uCalm, uTilt, uGlowK; uniform vec2 uPan; uniform vec4 uDrop[16]; uniform sampler2D uRef;
+float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); } vec2 h22(vec2 p){ vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973)); q+=dot(q,q.yzx+33.33); return fract((q.xx+q.yz)*q.zy); }
+float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
+float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*vn(p); p=p*2.03+vec2(17.3,9.1); a*=.5; } return s; }
+float shore(vec2 p){ float d=length(p*vec2(.56,.92)+vec2(-.02,.05))-1.06; d=min(d,length((p-vec2(.0,-.56))*vec2(.66,1.7))-.98); d=min(d,length(p-vec2(1.62,-.62))-.60); d=min(d,length(p-vec2(-1.55,.52))-.52); return d+.30*(fbm(p*1.35+3.)-.5)+.045*(vn(p*8.)-.5); }
+vec2 rings(vec2 p){ vec2 s=vec2(0); for(int i=0;i<16;i++){ float a=uDrop[i].w, t=uT-uDrop[i].z; if(a<=0.||t<0.||t>3.) continue; vec2 v=p-uDrop[i].xy; float d=length(v)+1e-4, R=t*.62; float e=exp(-pow((d-R)*7.,2.))*exp(-t*1.15); s+=v/d*sin((d-R)*46.)*e*a; }
+  for(int k=0;k<2;k++){ float sc=k==0?2.1:3.7; vec2 q=p*sc+float(k)*7.7, c=floor(q); float h=h21(c+float(k)*31.), a=uT*(.55+.35*h)+h*9., T=fract(a), ep=floor(a); vec2 of=(h22(c+ep*3.1)-.5)*.5, f=fract(q)-.5-of; float d=length(f)+1e-4, R=T*.42; s+=f/d*sin((d-R)*70.)*exp(-abs(d-R)*24.)*(1.-T)*(1.-T)*.30*uCalm; } return s; }
+void main(){ vec2 px=(gl_FragCoord.xy+uJit-.5*uRes)/(.5*uRes.y); vec2 fr=fract(vec2(h21(gl_FragCoord.xy+17.),h21(gl_FragCoord.yx+91.))+uRnd.xy); float ra=sqrt(fr.x), an=6.28318*fr.y; float w=1./(1.-px.y*uTilt); vec2 p=vec2(px.x,px.y)*w*uZoom+uPan; vec2 q=p+vec2(cos(an),sin(an))*ra*uLens.x*(abs(px.y*uTilt*1.6)+uLens.y);
+  float d=shore(q); vec3 col; float grain=vn(q*46.)*.5+vn(q*97.)*.3+vn(q*21.)*.2; float stone=smoothstep(.60,.75,vn(q*23.+4.));
+  // asphalt lit by a lamp from the upper right
+  float hgt=grain+.5*fbm(q*6.); float hx=(vn((q+vec2(.004,0))*46.)*.5+vn((q+vec2(.004,0))*97.)*.3)-(vn(q*46.)*.5+vn(q*97.)*.3); float hy=(vn((q+vec2(0,.004))*46.)*.5+vn((q+vec2(0,.004))*97.)*.3)-(vn(q*46.)*.5+vn(q*97.)*.3);
+  vec3 n=normalize(vec3(-hx*3.2,-hy*3.2,1.)); vec3 L=normalize(vec3(.75,.85,.62)); float dif=max(dot(n,L),0.), sp=pow(max(dot(reflect(-L,n),vec3(0,0,1)),0.),26.); float lamp=exp(-length(q-vec2(2.3,1.6))*.62); float wet=smoothstep(.42,.0,d);
+  vec3 A=mix(vec3(.052,.050,.050),vec3(.105,.10,.095),stone)*(.65+.7*grain)*mix(1.,.42,wet); vec3 warm=vec3(1.,.60,.24); col=A*(warm*dif*lamp*1.5+vec3(.05,.065,.11)*.9)+warm*sp*lamp*(.05+.55*wet)+vec3(.10,.13,.22)*pow(max(dot(reflect(-normalize(vec3(-.5,.6,.7)),n),vec3(0,0,1)),0.),18.)*.05*(.4+wet);
+  // sunflower husks
+  for(int k=0;k<2;k++){ vec2 a=q*(k==0?3.1:4.6)+float(k)*9.3, i=floor(a), f=fract(a)-.5; if(h21(i+float(k)*3.)>.80){ vec2 of=(h22(i)-.5)*.6; float an2=h21(i+5.)*6.28; vec2 v=mat2(cos(an2),sin(an2),-sin(an2),cos(an2))*(f-of); float e=length(v*vec2(1.,2.35)); float in_=smoothstep(.135,.115,e); float st=smoothstep(.2,.5,abs(fract(v.y*21.+.5)-.5)*2.); vec3 hc=mix(vec3(.035,.032,.034),vec3(.42,.40,.36),st*step(h21(i+8.),.8)); col=mix(col,hc*(warm*lamp*1.5+vec3(.05,.065,.10))*(.8+.5*dif),in_*step(.0,d)); col*=1.-.35*smoothstep(.17,.12,length((v+vec2(.02,-.02))*vec2(1.,2.35)))*(1.-in_)*step(0.,d); } }
+  if(d<0.){ float depth=min(1.,-d*5.); vec2 s=rings(q); vec2 slow=vec2(vn(q*2.3+uT*.55)-.5,vn(q*2.1-uT*.5+9.)-.5)*.10*uCalm; vec2 nn=(s*.044+slow*.16); vec2 r=q+nn*1.9;
+    vec2 uv=vec2(r.x/3.555+.5,.5-r.y/2.0); vec3 rf=vec3(0); if(uv.x>0.&&uv.x<1.&&uv.y>0.&&uv.y<1.){ vec3 a=pow(textureLod(uRef,uv,0.).rgb,vec3(2.2)); vec3 b=pow(textureLod(uRef,uv,3.).rgb,vec3(2.2)), b2=pow(textureLod(uRef,uv,5.).rgb,vec3(2.2)); rf=a*2.3+b*.22*uGlowK+b2*.20*uGlowK; }
+    float cl=fbm(r*.9+vec2(uT*.02,3.)); vec3 sk=mix(vec3(.0007,.0015,.0050),vec3(.0042,.0040,.0058),cl); float sl=dot(nn,vec2(.7,.7)); vec3 hi=warm*pow(max(0.,sl*9.),2.)*.55+vec3(.25,.35,.6)*pow(max(0.,-sl*8.),2.)*.20;
+    vec3 water=sk+rf+hi; vec3 bed=A*.35*(warm*lamp+vec3(.04,.05,.08)); water=mix(bed+water*.7,water,depth); float rim=smoothstep(-.050,-.002,d); col=mix(water,col*.42+water*.35+warm*lamp*.05*smoothstep(-.016,-.006,d),rim); }
+  col*=1.-.25*dot(px,px)*.35; col=min(max(col,vec3(0)),vec3(40.)); if(!(col.r+col.g+col.b<1e6)) col=vec3(0); o=vec4(col*uW,uW); }`;
