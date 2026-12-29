@@ -1,3 +1,53 @@
+# Session 52 — Link preview for the site
+
+Added a link preview to `index.html`: description, canonical, Open Graph and
+Twitter tags, with `assets/link_preview.jpg` (1280 × 640, a frame from the
+trailer). Live on `https://gopnik.cc/` since 2026-12-30 (`56911a8`). Checked
+there: each tag appears once, the picture is served as `image/jpeg`, and the
+game goes from the title into a new game.
+
+The frame is cut so that the whole name survives in most apps: VK trims the
+picture to 510 × 228, and X prints the title over its lower left corner. Square
+thumbnails (Telegram's small preview, LinkedIn) still lose the first and last
+letters.
+
+Open: Telegram, VK, Facebook and LinkedIn may keep previews they made before the
+tags existed. Their refresh tools need a signed-in account.
+
+---
+
+# Session 50 — GitHub Pages on gopnik.cc
+
+GitHub Pages already published the root of `main`. Setting the custom domain
+added `CNAME` to that branch. Porkbun now serves GitHub's four A and four AAAA
+records at the apex, with `www` pointing to `antonkarliner.github.io` via CNAME.
+These replaced the two default parking records. Google and Cloudflare resolved
+all nine records. The deployed HTML, CSS and 13 JS modules matched the checkout.
+
+Reattaching the domain after DNS propagated triggered certificate issuance
+for both names. HTTPS enforcement is on. HTTP, www and the original Pages URL
+each redirect once to https://gopnik.cc/. Verified the title and Enter into
+the intro in a browser. The trailer and print URLs are unchanged.
+
+---
+
+# Session 49 — Domain registration
+
+The .cc registry confirmed that `gopnik.cc` is registered through 29 December
+2031 and uses Porkbun nameservers. The trailer and print QR code still point
+to GitHub. Verify the game at `https://gopnik.cc/` before updating them.
+
+---
+
+# Session 47 — Domain shortlist
+
+Checked domain availability and renewal prices for the browser game.
+Ideas included a ZIP archive matching the DOS filename, Russian street
+dialogue using .net as «нет», the starting district and the CP866 code page.
+No domain was registered. The poster QR code still points to GitHub.
+
+---
+
 # Session 46 — Integrate PR #1 with local work (`?v=64`)
 
 Combined the credits and documentation from `a0b7f2a` with the gameplay,
