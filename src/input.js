@@ -26,27 +26,65 @@ export class InputQueue {
   onKey(fn) { this.handlers.push(fn); }
 }
 
-export function attachInput(input, canvas, touchpad) {
-  canvas.tabIndex = 0;
-  canvas.addEventListener('click', () => canvas.focus());
+const CONTROL_KEYS = new Set([
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape',
+  'Backspace', 'PageUp', 'PageDown', 'Home', 'End',
+]);
 
-  // Capture focus state for bezel glow.
-  const bezel = canvas.closest('.bezel');
-  canvas.addEventListener('focus', () => bezel?.classList.add('focused'));
-  canvas.addEventListener('blur',  () => bezel?.classList.remove('focused'));
+// Software keyboards may send only text edits (keydown can be "Unidentified").
+function attachKeyboard(input, field) {
+  // Leave one character to delete even when the game supplied the initial name.
+  const marker = '\u200b';
+  field.value = marker;
+  let composing = '';
+
+  function readEdit(e) {
+    const text = field.value.replace(marker, '').replace(/\n/g, '');
+    // IMEs can replace a whole word as it is typed. Mirror just the change.
+    let i = 0;
+    while (i < composing.length && composing[i] === text[i]) i++;
+    for (let j = i; j < composing.length; j++) input.push({ key: 'Backspace' });
+    for (const key of text.slice(i)) input.push({ key });
+
+    if (!field.value && !composing) input.push({ key: 'Backspace' });
+    if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph' || e.data === '\n') {
+      input.push({ key: 'Enter' });
+    }
+    composing = e.isComposing ? text : '';
+    if (!e.isComposing) field.value = marker;
+  }
+  field.addEventListener('input', readEdit);
+  field.addEventListener('compositionend', readEdit);
+}
+
+export function attachInput(input, canvas, touchpad, keyboard) {
+  canvas.tabIndex = 0;
+  attachKeyboard(input, keyboard);
+  canvas.addEventListener('click', (e) => {
+    // iOS needs the editable field focused within the tap itself.
+    if (e.pointerType === 'touch' || matchMedia('(pointer: coarse)').matches) {
+      // Dismissing a soft keyboard can leave the field focused.
+      if (document.activeElement === keyboard) keyboard.blur();
+      keyboard.focus();
+    } else {
+      canvas.focus();
+    }
+  });
 
   window.addEventListener('keydown', (e) => {
-    if (document.activeElement !== canvas) return;
-    // Don't trap modifiers we don't use, but eat plain keys so the page
-    // doesn't scroll.
-    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','Enter','Escape','PageUp','PageDown','Home','End'].includes(e.key)) {
+    const editing = document.activeElement === keyboard;
+    if (!editing && document.activeElement !== canvas) return;
+    const control = CONTROL_KEYS.has(e.key);
+    // Let printable keys (including spaces) reach the field exactly once.
+    if (editing && (e.isComposing || !control)) return;
+    if (control || e.key === ' ') {
       e.preventDefault();
     }
     input.push(e);
   });
 
   canvas.addEventListener('wheel', (e) => {
-    if (document.activeElement !== canvas) return;
+    if (document.activeElement !== canvas && document.activeElement !== keyboard) return;
     e.preventDefault();
     input.push({
       key: e.deltaY < 0 ? 'PageUp' : 'PageDown',
@@ -62,7 +100,7 @@ export function attachInput(input, canvas, touchpad) {
         const key = btn.dataset.key;
         const code = key.length === 1 ? `Key${key.toUpperCase()}` : key;
         input.push({ key, code });
-        canvas.focus();
+        if (document.activeElement !== keyboard) canvas.focus();
       });
     });
   }

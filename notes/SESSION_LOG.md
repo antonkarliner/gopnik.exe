@@ -1,3 +1,20 @@
+# Session 53 — Phone keyboard (`?v=65`)
+
+Tapping the canvas used to focus only the canvas. A tap now focuses a textarea
+inside the bezel so the phone opens its keyboard. The game still draws the
+prompt. Text edits go through the same key queue as the touchpad, including
+Backspace on a prefilled name. The touchpad keeps the keyboard open.
+
+Verified in an iOS 26 WKWebView on the iPhone 17 Pro Max simulator. A tap
+opened the keyboard, Return advanced one page at a time, and editing and
+renaming the character updated the save. The prompt stayed visible in portrait.
+
+`node tests/keyboard.mjs` passed in Chrome with touch emulation and desktop
+input, including Cyrillic composition and reopening after blur. All 20 tests
+in `tests/play.test.mjs` passed. The keyboard still needs a check on an Android phone.
+
+---
+
 # Session 52 — Link preview for the site
 
 Added a link preview to `index.html`: description, canonical, Open Graph and

@@ -120,6 +120,20 @@ main {
   cursor: text;
 }
 
+/* Keep the phone's editable field near the prompt. The canvas draws the text. */
+#keyboard {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  width: 1px;
+  height: 1em;
+  padding: 0;
+  border: 0;
+  font-size: 16px;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .scanlines, .vignette {
   position: absolute;
   inset: 28px 34px;
@@ -195,7 +209,7 @@ main {
 }
 
 /* Subtle CRT bloom while focused */
-.bezel.focused {
+.bezel:focus-within {
   box-shadow:
     inset 0 0 0 2px #2a2d31,
     inset 0 0 40px rgba(0, 0, 0, 0.7),

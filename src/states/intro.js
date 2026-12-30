@@ -14,7 +14,7 @@
 //     характер" → stat explanation → per-location пояснения). Transcribed
 //     with gameplay explanations updated to match the port.
 
-import { clearBuffer, writeAt, COLS, ROWS } from '../render.js?v=64';
+import { clearBuffer, writeAt, COLS, ROWS } from '../render.js?v=65';
 
 const PAGES = [
   {

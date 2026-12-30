@@ -73,7 +73,7 @@ test('cold title → Continue keeps character, progress and district-specific cr
   const before = saved();
   // Load the actual module URL the title uses, as on a new page.
   const { title } = await import('../src/states/title.js');
-  const { play } = await import('../src/states/play.js?v=64');
+  const { play } = await import('../src/states/play.js?v=65');
   title.enter();
   assert.match(screen(title), /продолжить за «Проверка»/);
   assert.equal(press(title, 'Enter'), 'play');

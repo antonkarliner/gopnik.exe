@@ -5,21 +5,21 @@
 
 // Version-tag the imports so browsers re-fetch when we edit modules.
 // Bump the version suffix any time you edit a module file.
-import { Renderer, makeBuffer, COLS, ROWS, writeAt, clearBuffer } from './render.js?v=64';
-import { InputQueue, attachInput } from './input.js?v=64';
-import { Rand } from './rng.js?v=64';
-import { title } from './states/title.js?v=64';
-import { menu  } from './states/menu.js?v=64';
-import { intro } from './states/intro.js?v=64';
-import { difficulty } from './states/difficulty.js?v=64';
-import { play } from './states/play.js?v=64';
-import { victory } from './states/victory.js?v=64';
+import { Renderer, makeBuffer, COLS, ROWS, writeAt, clearBuffer } from './render.js?v=65';
+import { InputQueue, attachInput } from './input.js?v=65';
+import { Rand } from './rng.js?v=65';
+import { title } from './states/title.js?v=65';
+import { menu  } from './states/menu.js?v=65';
+import { intro } from './states/intro.js?v=65';
+import { difficulty } from './states/difficulty.js?v=65';
+import { play } from './states/play.js?v=65';
+import { victory } from './states/victory.js?v=65';
 
 const canvas   = document.getElementById('screen');
 const touchpad = document.getElementById('touchpad');
 const renderer = new Renderer(canvas);
 const input    = new InputQueue();
-attachInput(input, canvas, touchpad);
+attachInput(input, canvas, touchpad, document.getElementById('keyboard'));
 
 // Save-bar buttons (скачать/загрузить сейв): type the matching REPL command into
 // the input queue, but only while in the play state (where the REPL reads it).

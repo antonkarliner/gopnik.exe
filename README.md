@@ -103,8 +103,10 @@ class, and 4 toggles the bonus descriptions. It is not a difficulty selector.
 With an existing save, press Enter at the title to continue directly into
 play, or N to start a new game.
 
-Click the game screen before typing. Press `F` at the title or intro for
-fullscreen; during gameplay, `f` is the gun command.
+Click the game screen before typing. On phones, tap the game screen to open
+or reopen the keyboard. Use Latin letters for commands. Names can include
+Cyrillic. Press `F` at the title or intro for fullscreen. During gameplay,
+`f` is the gun command.
 
 ## Development
 
@@ -120,6 +122,10 @@ find src -name '*.js' -exec node --check {} \;
 .venv/bin/python tools/extract_screens.py
 .venv/bin/python tools/disasm.py
 ```
+
+Run `node tests/keyboard.mjs` with Chrome installed to check taps, keyboard
+focus, name entry and commands in a temporary browser profile. To check the
+on-screen keyboard itself, tap the game screen on a phone.
 
 ### Balance checks
 

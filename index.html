@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap&subset=cyrillic,cyrillic-ext,latin,latin-ext" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css" />
+<link rel="stylesheet" href="styles.css?v=65" />
 </head>
 <body>
   <header class="chrome">
@@ -33,15 +33,18 @@
   <main>
     <div class="bezel" id="bezel">
       <canvas id="screen" width="720" height="400" aria-label="Экран игры"></canvas>
+      <textarea id="keyboard" aria-label="Ввод команд и имени" tabindex="-1"
+        rows="1" inputmode="text" enterkeyhint="enter" autocomplete="off"
+        autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
       <div class="scanlines" aria-hidden="true"></div>
       <div class="vignette" aria-hidden="true"></div>
     </div>
 
     <section class="hud">
       <p class="hint">
-        <strong>Кликните на экран</strong>, затем используйте клавиатуру.
-        На телефонах панель под экраном дублирует основные клавиши.
-        Нажмите <kbd>F</kbd> для полноэкранного режима.
+        <strong>Нажмите на экран игры</strong>, чтобы начать ввод.
+        На телефоне откроется клавиатура. Команды вводите латиницей.
+        Для полноэкранного режима нажмите <kbd>F</kbd> в главном меню.
       </p>
       <div class="savebar" id="savebar">
         <button type="button" data-cmd="export" title="Скачать сейв файлом (.json)">⬇ Скачать сейв</button>
@@ -76,6 +79,6 @@
     </a>
   </footer>
 
-  <script type="module" src="src/main.js?v=64"></script>
+  <script type="module" src="src/main.js?v=65"></script>
 </body>
 </html>
