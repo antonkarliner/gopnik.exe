@@ -1,3 +1,18 @@
+# Session 58 — Fit the game in the browser window
+
+The 4:3 frame now shrinks to fit the space left by the heading and touch
+keys. Very short windows hide the heading. Landscape phones put the keys
+beside the game. Hints, save controls and credits remain below it.
+Only the stylesheet URL changed to `styles.css?v=66`.
+
+Reproduced the cutoff at 1239 × 760. Checked the full frame in Chrome and
+WebKit, including resizing with the canvas focused. In Chrome, checked the
+intro and command prompt with the site fonts loaded and toggled fullscreen.
+`node tests/keyboard.mjs` now checks eight viewport sizes, including touch
+input after rotation. It and all 45 Node tests passed.
+
+---
+
 # Session 53 — Phone keyboard (`?v=65`)
 
 Tapping the canvas used to focus only the canvas. A tap now focuses a textarea

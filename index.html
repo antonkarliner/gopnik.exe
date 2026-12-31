@@ -22,35 +22,25 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap&subset=cyrillic,cyrillic-ext,latin,latin-ext" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=65" />
+<link rel="stylesheet" href="styles.css?v=66" />
 </head>
 <body>
-  <header class="chrome">
-    <h1>GOPNIK</h1>
-    <p class="subtitle">v1.02 &middot; июнь/сентябрь 2003 &middot; by V.P. &middot; <span>веб-порт</span></p>
-  </header>
-
   <main>
-    <div class="bezel" id="bezel">
-      <canvas id="screen" width="720" height="400" aria-label="Экран игры"></canvas>
-      <textarea id="keyboard" aria-label="Ввод команд и имени" tabindex="-1"
-        rows="1" inputmode="text" enterkeyhint="enter" autocomplete="off"
-        autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
-      <div class="scanlines" aria-hidden="true"></div>
-      <div class="vignette" aria-hidden="true"></div>
-    </div>
+    <div class="game">
+      <header class="chrome">
+        <h1>GOPNIK</h1>
+        <p class="subtitle">v1.02 &middot; июнь/сентябрь 2003 &middot; by V.P. &middot; <span>веб-порт</span></p>
+      </header>
 
-    <section class="hud">
-      <p class="hint">
-        <strong>Нажмите на экран игры</strong>, чтобы начать ввод.
-        На телефоне откроется клавиатура. Команды вводите латиницей.
-        Для полноэкранного режима нажмите <kbd>F</kbd> в главном меню.
-      </p>
-      <div class="savebar" id="savebar">
-        <button type="button" data-cmd="export" title="Скачать сейв файлом (.json)">⬇ Скачать сейв</button>
-        <button type="button" data-cmd="import" title="Загрузить сейв из файла (.json)">⬆ Загрузить сейв</button>
-        <button type="button" data-cmd="bug" title="Скачать лог игры для багрепорта (.txt)">🐞 баг</button>
+      <div class="bezel" id="bezel">
+        <canvas id="screen" width="720" height="400" aria-label="Экран игры"></canvas>
+        <textarea id="keyboard" aria-label="Ввод команд и имени" tabindex="-1"
+          rows="1" inputmode="text" enterkeyhint="enter" autocomplete="off"
+          autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+        <div class="scanlines" aria-hidden="true"></div>
+        <div class="vignette" aria-hidden="true"></div>
       </div>
+
       <div class="touchpad" id="touchpad" aria-hidden="true">
         <button data-key="ArrowUp">▲</button>
         <button data-key="ArrowLeft">◀</button>
@@ -63,6 +53,19 @@
         <button data-key="3">3</button>
         <button data-key="4">4</button>
         <button data-key="5">5</button>
+      </div>
+    </div>
+
+    <section class="hud">
+      <p class="hint">
+        <strong>Нажмите на экран игры</strong>, чтобы начать ввод.
+        На телефоне откроется клавиатура. Команды вводите латиницей.
+        Для полноэкранного режима нажмите <kbd>F</kbd> в главном меню.
+      </p>
+      <div class="savebar" id="savebar">
+        <button type="button" data-cmd="export" title="Скачать сейв файлом (.json)">⬇ Скачать сейв</button>
+        <button type="button" data-cmd="import" title="Загрузить сейв из файла (.json)">⬆ Загрузить сейв</button>
+        <button type="button" data-cmd="bug" title="Скачать лог игры для багрепорта (.txt)">🐞 баг</button>
       </div>
     </section>
   </main>

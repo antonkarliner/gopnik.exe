@@ -11,6 +11,24 @@ const frame = () => evaluate('new Promise(resolve => requestAnimationFrame(() =>
 const focus = () => evaluate('document.activeElement.id');
 const saved = () => evaluate('JSON.parse(localStorage["gopnik.state.v3"])');
 
+async function checkViewport(width, height, mobile) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height, mobile, deviceScaleFactor: 1 });
+  await frame();
+  const { bezel, screen, buttons, scroll } = await evaluate(`({
+    bezel: document.querySelector('#bezel').getBoundingClientRect().toJSON(),
+    screen: document.querySelector('#screen').getBoundingClientRect().toJSON(),
+    buttons: [...document.querySelectorAll('#touchpad button')].map(b => b.getBoundingClientRect().toJSON()),
+    scroll: window.scrollY
+  })`);
+  const size = `${width}×${height}`;
+  assert.equal(scroll, 0, `Focus scrolled the page at ${size}`);
+  assert.ok(Math.abs(bezel.width - bezel.height * 4 / 3) < 1, `Distorted bezel at ${size}`);
+  for (const rect of [bezel, screen, ...(mobile ? buttons : [])]) {
+    assert.ok(rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.top >= 0 &&
+      rect.right <= width && rect.bottom <= height, `Outside ${size}: ${JSON.stringify(rect)}`);
+  }
+}
+
 async function tap(selector) {
   const point = await evaluate(`(() => {
     const rect = document.querySelector('${selector}').getBoundingClientRect();
@@ -41,9 +59,14 @@ try {
   await frame();
   assert.equal(await evaluate('__gopnik.current'), 'title');
 
+  await checkViewport(320, 568, true);
+  await checkViewport(568, 320, true);
+  await checkViewport(1024, 768, true);
+  await checkViewport(844, 390, true);
   await tap('[data-key="Enter"]');
   assert.equal(await focus(), 'keyboard');
   assert.equal(await evaluate('__gopnik.current'), 'intro');
+  await checkViewport(390, 844, true);
   for (let i = 0; i < 4; i++) await press('Enter');
   await frame();
   assert.equal(await evaluate('__gopnik.current'), 'difficulty');
@@ -78,10 +101,13 @@ try {
   await send('Emulation.clearDeviceMetricsOverride');
   await evaluate("document.getElementById('screen').click()");
   assert.equal(await focus(), 'screen');
+  await checkViewport(1239, 760, false);
+  await checkViewport(1366, 640, false);
+  await checkViewport(1440, 900, false);
   await press('Escape');
   await frame();
   assert.equal(await evaluate('__gopnik.current'), 'title');
-  console.log('Mobile and desktop keyboard checks passed');
+  console.log('Mobile and desktop keyboard and viewport checks passed');
 } finally {
   server.close();
   await browser.close();
